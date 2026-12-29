@@ -3692,14 +3692,7 @@ fun NowPlayingScreen(
                         onScrub = onScrub,
                         onScrubFinished = onScrubFinished,
                     ) {
-                        PlaybackQualityLabel(
-                            song = song,
-                            isLoading = isLoading,
-                            playing = isPlaying,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = 8.dp),
-                        )
+                        PrysmMusicHapticsPill(modifier = Modifier.align(Alignment.Center))
                     }
                 },
                 transport = {
@@ -4124,14 +4117,7 @@ fun NowPlayingScreen(
                                 waveArtwork = remoteArt,
                                 playing = isPlaying && position.advancing,
                             ) {
-                                PlaybackQualityLabel(
-                                    song = song,
-                                    isLoading = isLoading,
-                                    playing = isPlaying,
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .padding(horizontal = 8.dp),
-                                )
+                                PrysmMusicHapticsPill(modifier = Modifier.align(Alignment.Center))
                             }
                         },
                         transport = {
@@ -4628,14 +4614,7 @@ fun NowPlayingScreen(
                             playing = isPlaying && position.advancing,
                             unplayedAlpha = 0.3f,
                         ) {
-                            PlaybackQualityLabel(
-                                song = song,
-                                isLoading = isLoading,
-                                playing = isPlaying,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(horizontal = 8.dp),
-                            )
+                            PrysmMusicHapticsPill(modifier = Modifier.align(Alignment.Center))
                         }
                     },
                     lyricStrip = if (lyricStripShown) {
@@ -7067,14 +7046,7 @@ fun NowPlayingScreen(
                 waveArtwork = remoteArt,
                 playing = isPlaying && position.advancing,
             ) {
-                PlaybackQualityLabel(
-                    song = song,
-                    isLoading = isLoading,
-                    playing = isPlaying,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 8.dp),
-                )
+                PrysmMusicHapticsPill(modifier = Modifier.align(Alignment.Center))
             }
             }
 
