@@ -28,10 +28,12 @@ object PrysmHapticEngine {
     @Volatile private var virtualizer: Virtualizer? = null
     @Volatile private var reverb: PresetReverb? = null
 
-    private val mediaAudioAttrs: AudioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_MEDIA)
-        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-        .build()
+    private val mediaAudioAttrs: AudioAttributes by lazy {
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+    }
 
     fun init(context: Context) {
         if (vibrator == null) {
