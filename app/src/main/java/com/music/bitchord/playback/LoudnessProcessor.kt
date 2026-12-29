@@ -1,85 +1,29 @@
 package com.music.bitchord.playback
 
 import com.music.bitchord.playback.audio.AudioBlock
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.sqrt
 
 /**
- * Loudness normalization, applied inside one player's own DSP chain, plus the
- * peak limiter that keeps the result — and a crossfade built on it — from
- * clipping.
- *
- * ## Why per player, not a session effect
- *
- * This used to be a single platform `LoudnessEnhancer` on the audio session
- * both players share. One effect means one gain, so at every crossfade the
- * outgoing track was re-levelled to the *incoming* track's figure the moment
- * the blend began: a quiet-mastered song leaving was suddenly boosted, a loud
- * one suddenly ducked, for the whole length of the overlap. Here each player
- * carries its own track's gain, so the two sides of a blend are each levelled
- * for the song they are actually playing.
- *
- * ## Which track
- *
- * The gain is read lazily through [gainFor] on the audio thread rather than
- * pushed in as a number. A YouTube figure often resolves a few seconds after
- * the track starts (the substitute lookup wins the race), and a pushed value
- * needed a retry timer to pick it up; a lazy read picks it up on the next
- * block, glided rather than stepped.
- *
- * [mediaId] is the track this chain is processing. At a gapless boundary the
- * sink calls [onStreamBoundary], which promotes [nextMediaId] at the exact
- * sample the new track begins — the service's own track-change callback
- * fires when the track becomes *audible*, which is an AudioTrack buffer too
- * late for a chain that runs ahead of the speaker.
- *
- * ## The limiter
- *
- * Only engages when a positive normalization gain could push a track past
- * full scale, or while [holdLimiter] says an earlier stage — the equaliser,
- * whose make-up only takes back half of a boost — could have. Instant attack,
- * a smooth release, no lookahead — a peak catcher for the odd over, not a
- * mastering limiter, and never asked to do more than that.
- *
- * It is here rather than in the equaliser because this is the last stage:
- * an EQ boost that normalization then turns down was never an over, and
- * limiting it on the way through would have squashed it for nothing.
- *
- * ## Blend trim
- *
- * [setBlendTrim] is what the crossfade drives, and it is a plain gain, not a
- * lower limiter ceiling. Two tracks faded equal-power sum to more than either
- * alone — up to 1.41 at the midpoint — so a little headroom is taken off both
- * while they overlap. It was first done by limiting each side's peaks to
- * `1 / (inGain + outGain)`, which on modern masters (peaking near 0 dBFS
- * almost continuously) meant limiting both songs by 3 dB for the whole blend:
- * audible pumping and grit, heard as the two songs clashing. A smooth trim of
- * `1 / sqrt(inGain + outGain)` costs at most 1.5 dB at the midpoint, keeps
- * the sum's peaks within 1.19 — rare enough to leave to the mixer — and
- * changes no waveform's shape.
+ * Dial loudness normalization + peak limiter + PRYSM real-time PCM Kick-Bass Haptics
+ * and optional "Insta Punch" speaker warmth mode.
  */
 class LoudnessProcessor {
 
-    /** Linear gain for a media id: 1 when unknown or normalization is off. Must be thread-safe. */
     @Volatile
     var gainFor: (String) -> Float = { 1f }
 
-    /** The track this chain is currently processing. */
     @Volatile
     var mediaId: String? = null
 
-    /** The track that follows [mediaId] gaplessly on this player, if any. */
     @Volatile
     var nextMediaId: String? = null
 
     @Volatile
     private var trimTarget = 1f
 
-    /**
-     * Keeps the limiter running even with no gain of this stage's own to
-     * apply. Set by [com.music.bitchord.playback.audio.DspChain] before every
-     * block, on the audio thread, from whether the equaliser is shaping it.
-     */
     var holdLimiter = false
 
     private var sampleRate = 0
@@ -90,20 +34,30 @@ class LoudnessProcessor {
     private var glideCoef = 1f
     private var releaseCoef = 1f
 
-    /** Set by anything that breaks continuity, so the next block jumps rather than glides. */
+    // PRYSM 2-pole cascaded one-pole low-pass filter (~95Hz) for kick-drum isolation
+    private var lp1 = 0f
+    private var lp2 = 0f
+    private var lpCoef = 0f
+
+    // PRYSM adaptive onset detector state (tracks song loudness automatically)
+    private var fastEnv = 0f
+    private var slowEnv = 0f
+    private var prevFastEnv = 0f
+    private var blockEnergySum = 0.0
+    private var blockFrames = 0
+
+    // PRYSM Insta Punch low-mid warmth filter (~140Hz)
+    private var punchLp = 0f
+    private var punchCoef = 0f
+
     @Volatile
     private var snap = true
 
-    /** Points this chain at a track, and the one after it. Called from the app thread. */
     fun track(mediaId: String?, nextMediaId: String?) {
         this.mediaId = mediaId
         this.nextMediaId = nextMediaId
     }
 
-    /**
-     * Headroom taken off this track while it overlaps another: 1 between
-     * transitions, a little lower during one. Glided on the audio thread.
-     */
     fun setBlendTrim(value: Float) {
         trimTarget = value.coerceIn(MIN_TRIM, 1f)
     }
@@ -118,11 +72,15 @@ class LoudnessProcessor {
         this.channelCount = channelCount
         glideCoef = coefficient(GLIDE_SECONDS, sampleRate)
         releaseCoef = coefficient(RELEASE_SECONDS, sampleRate)
+        lpCoef = onePoleCoef(HAPTIC_CUTOFF_HZ, sampleRate)
+        punchCoef = onePoleCoef(PUNCH_CUTOFF_HZ, sampleRate)
+        resetHapticState()
         snap = true
     }
 
     fun flush() {
         reduction = 1f
+        resetHapticState()
         snap = true
     }
 
@@ -130,15 +88,29 @@ class LoudnessProcessor {
         sampleRate = 0
         channelCount = 0
         reduction = 1f
+        resetHapticState()
         snap = true
     }
 
+    private fun resetHapticState() {
+        lp1 = 0f
+        lp2 = 0f
+        punchLp = 0f
+        fastEnv = 0f
+        slowEnv = 0f
+        prevFastEnv = 0f
+        blockEnergySum = 0.0
+        blockFrames = 0
+    }
+
     /**
-     * True when [process] would leave every block as it is: no gain, no trim,
-     * the limiter let go, and no snap waiting. Audio thread.
+     * Keeps DspChain feeding audio blocks whenever PRYSM Music Haptics or Insta Punch is ON.
+     * Remains bit-exact idle when all features are OFF.
      */
     val isIdle: Boolean
-        get() = !holdLimiter && !snap && currentGain == 1f && currentTrim == 1f &&
+        get() = !PrysmHapticEngine.hapticsEnabled.value &&
+            !PrysmHapticEngine.instaPunchEnabled.value &&
+            !holdLimiter && !snap && currentGain == 1f && currentTrim == 1f &&
             reduction == 1f && trimTarget >= 1f && targetGain() == 1f
 
     fun process(block: AudioBlock) {
@@ -146,23 +118,18 @@ class LoudnessProcessor {
         val channels = channelCount
         if (frames == 0 || channels < 1 || sampleRate <= 0) return
 
-        val targetGain = targetGain()
+        val hapticsOn = PrysmHapticEngine.hapticsEnabled.value
+        val instaPunchOn = PrysmHapticEngine.instaPunchEnabled.value
+
+        val targetGain = targetGain() * if (instaPunchOn) INSTA_MAKEUP_GAIN else 1f
         val targetTrim = trimTarget
         if (snap) {
             currentGain = targetGain
             currentTrim = targetTrim
             snap = false
         }
-        // Parked: nothing to scale and nothing that could clip. Returning before
-        // touching a sample keeps the chain bit-exact while normalization is off
-        // or the track happens to need no correction.
-        //
-        // The limiter only has to have *mostly* let go, not all the way: a
-        // master that itself peaks a hair past the ceiling would otherwise hold
-        // it a fraction under unity for the rest of the track, and the chain
-        // would never be bit-exact again after the EQ or normalization was
-        // switched off.
-        if (!holdLimiter && targetGain == 1f && targetTrim >= 1f &&
+
+        if (!hapticsOn && !instaPunchOn && !holdLimiter && targetGain == 1f && targetTrim >= 1f &&
             abs(currentGain - 1f) < SETTLED && currentTrim >= 1f - SETTLED && reduction >= PARK_REDUCTION
         ) {
             currentGain = 1f
@@ -176,7 +143,48 @@ class LoudnessProcessor {
         var trim = currentTrim
         var gr = reduction
         var index = 0
+        var l1 = lp1
+        var l2 = lp2
+        var pLp = punchLp
+        var eSum = blockEnergySum
+        var eCount = blockFrames
+
+        val hopFrames = (sampleRate / 60).coerceAtLeast(128) // ~16.6ms beat analysis window
+
         for (frame in 0 until frames) {
+            if (instaPunchOn) {
+                var mono = 0f
+                for (c in 0 until channels) mono += samples[index + c]
+                mono /= channels
+                pLp += (mono - pLp) * punchCoef
+                val bassBoost = pLp * INSTA_BASS_AMOUNT
+                for (c in 0 until channels) samples[index + c] += bassBoost
+            }
+
+            if (hapticsOn) {
+                var mono = 0f
+                for (c in 0 until channels) mono += samples[index + c]
+                mono /= channels
+                l1 += (mono - l1) * lpCoef
+                l2 += (l1 - l2) * lpCoef
+                eSum += (l2 * l2).toDouble()
+                eCount++
+                if (eCount >= hopFrames) {
+                    val rms = sqrt(eSum / eCount).toFloat()
+                    eSum = 0.0
+                    eCount = 0
+                    fastEnv = rms * 0.65f + fastEnv * 0.35f
+                    slowEnv = rms * 0.045f + slowEnv * 0.955f
+                    val rising = fastEnv > prevFastEnv * RISING_RATIO
+                    val threshold = (slowEnv * ONSET_RATIO).coerceAtLeast(MIN_KICK_RMS)
+                    if (rising && fastEnv > threshold) {
+                        val ratio = ((fastEnv - threshold) / (threshold * 0.85f + 0.001f)).coerceIn(0f, 1f)
+                        PrysmHapticEngine.fireKickPulse(0.42f + ratio * 0.58f)
+                    }
+                    prevFastEnv = fastEnv
+                }
+            }
+
             gain += (targetGain - gain) * glideCoef
             trim += (targetTrim - trim) * glideCoef
             val scale = gain * trim
@@ -197,6 +205,11 @@ class LoudnessProcessor {
         currentGain = gain
         currentTrim = trim
         reduction = gr
+        lp1 = l1
+        lp2 = l2
+        punchLp = pLp
+        blockEnergySum = eSum
+        blockFrames = eCount
     }
 
     private fun targetGain(): Float = mediaId?.let { runCatching { gainFor(it) }.getOrNull() } ?: 1f
@@ -204,22 +217,24 @@ class LoudnessProcessor {
     private fun coefficient(seconds: Double, rate: Int): Float =
         if (rate <= 0) 1f else (1.0 - exp(-1.0 / (seconds * rate))).toFloat()
 
+    private fun onePoleCoef(cutoffHz: Double, rate: Int): Float =
+        if (rate <= 0) 0f else (1.0 - exp(-2.0 * PI * cutoffHz / rate)).toFloat()
+
     companion object {
-        /** Just under full scale, so float and 16-bit outputs round the same way. */
         private const val LIMIT = 0.985f
-
-        /** Never let a trim request take more than 6 dB off a track. */
         private const val MIN_TRIM = 0.5f
-
-        /** Time constant for gain and trim changes: long enough not to zipper. */
         private const val GLIDE_SECONDS = 0.04
-
-        /** How quickly the limiter lets go after a peak. */
         private const val RELEASE_SECONDS = 0.08
-
         private const val SETTLED = 1e-4f
-
-        /** Little enough reduction left (about 0.25 dB) to drop it outright when parking. */
         private const val PARK_REDUCTION = 0.97f
+
+        // PRYSM tuned constants for YouTube Music audio
+        private const val HAPTIC_CUTOFF_HZ = 95.0
+        private const val PUNCH_CUTOFF_HZ = 140.0
+        private const val RISING_RATIO = 1.05f
+        private const val ONSET_RATIO = 1.28f
+        private const val MIN_KICK_RMS = 0.022f
+        private const val INSTA_MAKEUP_GAIN = 1.18f
+        private const val INSTA_BASS_AMOUNT = 0.34f
     }
 }
