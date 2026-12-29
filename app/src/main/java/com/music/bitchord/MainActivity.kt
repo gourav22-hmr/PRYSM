@@ -1,4 +1,6 @@
 package com.music.bitchord
+import com.music.bitchord.playback.PrysmHapticEngine
+import com.music.bitchord.ui.player.PrysmSplashOverlay
 
 import androidx.compose.material.icons.rounded.Block
 import com.music.bitchord.ui.components.ToastGlyph
@@ -606,6 +608,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PrysmHapticEngine.init(this)
         enableEdgeToEdge()
         // For the widgets: the app has a window now.
         com.music.bitchord.widget.MediaWidgetSnapshot.markUi(this, true)
@@ -847,6 +850,7 @@ class MainActivity : AppCompatActivity() {
                         windowHeight = maxHeight,
                         appBackdrop = appBackdrop,
                     )
+                    PrysmSplashOverlay()
                 }
                 }
             }
