@@ -7525,10 +7525,19 @@ private fun BitChordApp(
                     // component they are stacked to imitate: the now playing
                     // controls dock into the tab bar rather than riding above it,
                     // and the pair folds together on scroll. See [GlassNavBar].
+                   val vibesTab = BottomTab("Vibes", Icons.Rounded.LocalFireDepartment)
+                    val vibesIdx = (tabs.size - 1).coerceAtLeast(0)
+                    val barTabsWithVibes = tabs.toMutableList().apply { add(vibesIdx, vibesTab) }
                     GlassNavBar(
-                        tabs = tabs,
-                        selectedIndex = selectedBarIndex,
-                        onTabSelected = { index -> onTabSelected(barPages[index]) },
+                        tabs = barTabsWithVibes,
+                        selectedIndex = if (selectedBarIndex >= vibesIdx) selectedBarIndex + 1 else selectedBarIndex,
+                        onTabSelected = { index ->
+                            when {
+                                index == vibesIdx -> PrysmReelsBridge.open()
+                                index > vibesIdx -> onTabSelected(barPages[index - 1])
+                                else -> onTabSelected(barPages[index])
+                            }
+                        },
                         scrollConnection = navBarScroll,
                         // A tablet's bar, the player docked beside it, shrinks with every tab kept.
                         compactOnScroll = pagesSplit.docked,
