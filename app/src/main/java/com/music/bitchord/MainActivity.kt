@@ -1,6 +1,9 @@
 package com.music.bitchord
 import com.music.bitchord.playback.PrysmHapticEngine
 import com.music.bitchord.ui.player.PrysmSplashOverlay
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import com.music.bitchord.ui.player.PrysmReelsBridge
+import com.music.bitchord.ui.player.PrysmReelsOverlay
 
 import androidx.compose.material.icons.rounded.Block
 import com.music.bitchord.ui.components.ToastGlyph
@@ -833,6 +836,7 @@ class MainActivity : AppCompatActivity() {
                         windowHeight = maxHeight,
                         appBackdrop = appBackdrop,
                     )
+                    PrysmReelsOverlay(currentTitle = "", currentArtist = "", isPlaying = false)
                     PrysmSplashOverlay()
                 }
                 }
@@ -7617,10 +7621,13 @@ private fun BitChordApp(
                         Spacer(Modifier.height(8.dp))
                     }
                     FloatingBottomBar(
-                        tabs = tabs,
+                        tabs = tabs + BottomTab("Vibes", Icons.Rounded.LocalFireDepartment),
                         selectedIndex = selectedBarIndex,
                         hazeState = hazeState,
-                        onTabSelected = { index -> onTabSelected(barPages[index]) },
+                        onTabSelected = { index ->
+                            if (index == tabs.size) PrysmReelsBridge.open()
+                            else onTabSelected(barPages[index])
+                        },
                         compact = { navBarScroll.isInline },
                         // Kept expanded, `compact` never turns true: no need to ask here.
                         compactTablet = pagesSplit.docked,
