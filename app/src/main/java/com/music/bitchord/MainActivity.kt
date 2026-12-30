@@ -650,24 +650,7 @@ class MainActivity : AppCompatActivity() {
             intent?.getBooleanExtra(com.music.bitchord.widget.EXTRA_FROM_WIDGET, false) == true &&
             !AppSettings.reduceAnimation.value
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            splashScreen.setOnExitAnimationListener { view ->
-                val decor = window.decorView as? android.view.ViewGroup
-                if (ownSplash) {
-                    // The app's own logo is under it: it starts as this goes.
-                    launchLogo?.begin()
-                    view.remove()
-                } else if (decor == null || AppSettings.reduceAnimation.value) {
-                    view.animate()
-                        .alpha(0f)
-                        .setDuration(LaunchGate.EXIT_FADE_MS)
-                        .withEndAction { view.remove() }
-                        .start()
-                } else {
-                    val splashDark = com.music.bitchord.ui.components.SplashTheme.isDark(this, AppSettings.themeMode.value)
-                    com.music.bitchord.ui.components.LaunchWipeView(this, splashDark)
-                        .runOver(decor, view.iconView) { view.remove() }
-                }
-            }
+            splashScreen.setOnExitAnimationListener { view -> view.remove() }
             // Hold the first frame, and so the system splash and its animation,
             // until Home is ready to be seen (see LaunchGate). A rotation or
             // a return to a live activity has nothing to wait for.
