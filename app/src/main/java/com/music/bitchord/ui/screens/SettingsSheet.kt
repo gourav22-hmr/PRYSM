@@ -4868,7 +4868,8 @@ private fun VideoQualityChoice(
 }
 
 /** This app's own repository, linked from the foot of the page. */
-private const val REPO_URL = "https://github.com/shteeeb/Dial"
+private const val REPO_URL = "https://github.com/gourav22-hmr/PRYSM"
+private const val DIAL_UPSTREAM_URL = "https://github.com/shteeeb/Dial"
 
 /** The GPL-3.0 licence in the repository, word for word. */
 private const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
@@ -4941,11 +4942,12 @@ private fun SettingsColophon(version: String, onShowUpdate: () -> Unit) {
             Text(
                 // Just the pixel "DIAL" from Home's title, set larger than it
                 // ever is there, rather than the whole app name.
-                text = "DIAL",
+                text = "PRYSM",
                 color = dialColor,
                 fontFamily = Tiny5Lcd,
                 fontWeight = FontWeight.W400,
-                fontSize = 52.sp,
+                fontSize = 44.sp,
+                letterSpacing = 2.sp,
                 maxLines = 1,
                 textAlign = TextAlign.Center,
             )
@@ -4966,20 +4968,7 @@ private fun SettingsColophon(version: String, onShowUpdate: () -> Unit) {
                 ) {
                     append("GitHub")
                 }
-                append("  ·  ")
-                withLink(
-                    LinkAnnotation.Url(
-                        COMMUNITY_URL,
-                        TextLinkStyles(
-                            style = SpanStyle(
-                                color = MaterialTheme.colorScheme.primary,
-                                textDecoration = TextDecoration.Underline,
-                            ),
-                        ),
-                    ),
-                ) {
-                    append("Reddit")
-                }
+                
             },
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -5060,7 +5049,7 @@ private fun SettingsColophon(version: String, onShowUpdate: () -> Unit) {
         Text(
             text = buildAnnotatedString {
                 append(copyrightPrefix)
-                withLink(LinkAnnotation.Url(REPO_URL, linkStyle)) { append("shteeeb") }
+                withLink(LinkAnnotation.Url(DIAL_UPSTREAM_URL, linkStyle)) { append("shteeeb") }
                 append("\n")
                 append(legalBody)
                 append("\n")
