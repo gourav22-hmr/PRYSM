@@ -1,0 +1,448 @@
+package com.music.bitchord.ui.player
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+object PrysmReelsBridge {
+    data class ReelTrack(
+        val id: String,
+        val title: String,
+        val artist: String,
+        val accentHex: Long = 0xFFFA2D48,
+    )
+
+    private val _isOpen = MutableStateFlow(false)
+    val isOpen: StateFlow<Boolean> = _isOpen.asStateFlow()
+
+    private val _audioLabOpen = MutableStateFlow(false)
+    val audioLabOpen: StateFlow<Boolean> = _audioLabOpen.asStateFlow()
+
+    private val _tracks = MutableStateFlow<List<ReelTrack>>(emptyList())
+    val tracks: StateFlow<List<ReelTrack>> = _tracks.asStateFlow()
+
+    var onSelectTrack: ((String) -> Unit)? = null
+    var onTogglePlayPause: (() -> Unit)? = null
+    var onNext: (() -> Unit)? = null
+    var onPrevious: (() -> Unit)? = null
+
+    fun open(tracks: List<ReelTrack> = _tracks.value) {
+        if (tracks.isNotEmpty()) _tracks.value = tracks
+        _isOpen.value = true
+    }
+
+    fun close() {
+        _audioLabOpen.value = false
+        _isOpen.value = false
+    }
+
+    fun toggleAudioLab() {
+        _audioLabOpen.value = !_audioLabOpen.value
+    }
+}
+
+@Composable
+fun PrysmReelsOverlay(
+    currentTitle: String,
+    currentArtist: String,
+    isPlaying: Boolean,
+) {
+    val isOpen by PrysmReelsBridge.isOpen.collectAsState()
+    val audioLabOpen by PrysmReelsBridge.audioLabOpen.collectAsState()
+    val tracks by PrysmReelsBridge.tracks.collectAsState()
+
+    val effectiveTracks = remember(tracks, currentTitle, currentArtist) {
+        tracks.ifEmpty {
+            listOf(
+                PrysmReelsBridge.ReelTrack(
+                    id = "current",
+                    title = currentTitle.ifBlank { "PRYSM VIBES" },
+                    artist = currentArtist.ifBlank { "Swipe to explore your queue" },
+                ),
+            )
+        }
+    }
+
+    AnimatedVisibility(
+        visible = isOpen,
+        enter = slideInVertically { it / 2 } + fadeIn(),
+        exit = slideOutVertically { it / 2 } + fadeOut(),
+        modifier = Modifier.zIndex(90f),
+    ) {
+        val pagerState = rememberPagerState(pageCount = { effectiveTracks.size })
+
+        LaunchedEffect(pagerState.currentPage) {
+            val t = effectiveTracks.getOrNull(pagerState.currentPage)
+            if (t != null && t.id != "current") {
+                PrysmReelsBridge.onSelectTrack?.invoke(t.id)
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF1F0A10), Color(0xFF0A0A0D), Color(0xFF050507)),
+                    ),
+                ),
+        ) {
+            VerticalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                val track = effectiveTracks[page]
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp)
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(bottom = 140.dp)
+                            .size(210.dp)
+                            .clip(RoundedCornerShape(32.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color(track.accentHex).copy(alpha = 0.82f),
+                                        Color(0xFF280B12),
+                                    ),
+                                ),
+                            )
+                            .clickable { PrysmReelsBridge.onTogglePlayPause?.invoke() },
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = "Play or pause",
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.size(64.dp),
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(bottom = 26.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0x33FFFFFF))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = "PRYSM VIBES",
+                                    color = Color.White.copy(alpha = 0.90f),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 1.sp,
+                                )
+                            }
+                            PrysmMusicHapticsPill()
+                        }
+
+                        Text(
+                            text = track.title,
+                            color = Color.White,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = track.artist,
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x2BFFFFFF))
+                                        .clickable { PrysmReelsBridge.onPrevious?.invoke() },
+                                ) {
+                                    Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White)
+                                }
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x47FFFFFF))
+                                        .clickable { PrysmReelsBridge.onTogglePlayPause?.invoke() },
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = "Play/Pause",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(30.dp),
+                                    )
+                                }
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x2BFFFFFF))
+                                        .clickable { PrysmReelsBridge.onNext?.invoke() },
+                                ) {
+                                    Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White)
+                                }
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0x33FFFFFF))
+                                    .clickable { PrysmReelsBridge.toggleAudioLab() }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.GraphicEq,
+                                    contentDescription = "Audio Lab",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "Audio Lab",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 14.dp, end = 18.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x33FFFFFF))
+                    .clickable { PrysmReelsBridge.close() },
+            ) {
+                Icon(Icons.Rounded.Close, "Close Vibes", tint = Color.White)
+            }
+
+            AnimatedVisibility(
+                visible = audioLabOpen,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                PrysmAudioLabSheet(onClose = { PrysmReelsBridge.toggleAudioLab() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrysmAudioLabSheet(onClose: () -> Unit) {
+    val haptics by PrysmHapticsBridge.hapticsEnabled.collectAsState()
+    val instaPunch by PrysmHapticsBridge.instaPunchEnabled.collectAsState()
+    val spatial by PrysmHapticsBridge.spatialEnabled.collectAsState()
+    val delayMs by PrysmHapticsBridge.hapticDelayMs.collectAsState()
+    val strength by PrysmHapticsBridge.hapticStrength.collectAsState()
+    val reverbPreset by PrysmHapticsBridge.reverbPreset.collectAsState()
+
+    val reverbNames = listOf("Off", "Studio", "Hall", "Arena")
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(Color(0xF2151519))
+            .navigationBarsPadding()
+            .padding(horizontal = 22.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "PRYSM Audio Lab",
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "Done",
+                color = Color(0xFFFA2D48),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { onClose() },
+            )
+        }
+
+        AudioLabToggleRow("Music Haptics", haptics) { PrysmHapticsBridge.toggleHaptics() }
+        AudioLabToggleRow("Insta Punch (Bass Lift)", instaPunch) { PrysmHapticsBridge.toggleInstaPunch() }
+        AudioLabToggleRow("Spatial 3D Virtualizer", spatial) { PrysmHapticsBridge.toggleSpatial() }
+
+        Column {
+            Text(
+                text = "Haptic Sync Delay: ${delayMs}ms",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+            )
+            Slider(
+                value = delayMs.toFloat(),
+                onValueChange = { PrysmHapticsBridge.setHapticDelayMs(it.toInt()) },
+                valueRange = 0f..350f,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color(0xFFFA2D48),
+                ),
+            )
+        }
+
+        Column {
+            Text(
+                text = "Haptic Strength: ${(strength * 100).toInt()}%",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+            )
+            Slider(
+                value = strength,
+                onValueChange = { PrysmHapticsBridge.setHapticStrength(it) },
+                valueRange = 0.35f..1.25f,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color(0xFFFA2D48),
+                ),
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            reverbNames.forEachIndexed { idx, label ->
+                val selected = reverbPreset == idx
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) Color(0xFFFA2D48) else Color(0x24FFFFFF))
+                        .clickable { PrysmHapticsBridge.setReverbPreset(idx) }
+                        .padding(vertical = 8.dp),
+                ) {
+                    Text(
+                        text = label,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AudioLabToggleRow(label: String, checked: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle() },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = { onToggle() },
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = Color(0xFFFA2D48),
+                checkedThumbColor = Color.White,
+            ),
+        )
+    }
+}
