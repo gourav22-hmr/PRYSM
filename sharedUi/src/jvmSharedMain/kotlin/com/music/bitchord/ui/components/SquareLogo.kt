@@ -64,10 +64,10 @@ private const val LOGO_GRID_FILL = 11f / 12f
 
 /** Columns and rows of the lit (true) and dim (false) squares that make the mark. */
 private val LOGO_LIT = arrayOf(
-    booleanArrayOf(false, true, true),
-    booleanArrayOf(false, true, false),
-    booleanArrayOf(true, true, false),
-    booleanArrayOf(true, true, false),
+    booleanArrayOf(true, true, true),
+    booleanArrayOf(true, false, true),
+    booleanArrayOf(true, true, true),
+    booleanArrayOf(true, false, false),
 )
 
 private const val DIM_ALPHA = 0.2f
@@ -96,7 +96,7 @@ private const val STOP_AT = 8f
  * The order the squares light in as the logo builds itself back up, the same
  * as the launch splash's: A3, A4, B4, B3, B2, B1, C1. Each is `row * 3 + column`.
  */
-private val BUILD_ORDER = intArrayOf(6, 9, 10, 7, 4, 1, 2)
+private val BUILD_ORDER = intArrayOf(9, 6, 3, 0, 1, 2, 5, 8, 7)
 
 /** One lap of the spinner. */
 private const val SPIN_SECONDS = 1.1f
