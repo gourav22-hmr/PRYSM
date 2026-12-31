@@ -179,7 +179,13 @@ class LoudnessProcessor {
                     val threshold = (slowEnv * ONSET_RATIO).coerceAtLeast(MIN_KICK_RMS)
                     if (rising && fastEnv > threshold) {
                         val ratio = ((fastEnv - threshold) / (threshold * 0.85f + 0.001f)).coerceIn(0f, 1f)
-                        PrysmHapticEngine.fireKickPulse(0.42f + ratio * 0.58f)
+                        val isHeavyBassDrop = ratio >= 0.68f && fastEnv > slowEnv * 1.60f
+                        val bassDurationMs = if (isHeavyBassDrop) {
+                            (105L + (ratio * 95f).toLong()).coerceIn(105L, 200L)
+                        } else {
+                            0L
+                        }
+                        PrysmHapticEngine.fireKickPulse(0.42f + ratio * 0.58f, durationMs = bassDurationMs)
                     }
                     prevFastEnv = fastEnv
                 }
