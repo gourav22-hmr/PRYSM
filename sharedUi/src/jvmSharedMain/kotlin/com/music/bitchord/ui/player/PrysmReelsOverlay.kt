@@ -377,21 +377,44 @@ private fun PrysmAudioLabSheet(onClose: () -> Unit) {
             )
         }
 
-        Column {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Haptic Strength: ${(strength * 100).toInt()}%",
+                text = "Haptic Intensity",
                 color = Color.White.copy(alpha = 0.85f),
                 fontSize = 12.sp,
             )
-            Slider(
-                value = strength,
-                onValueChange = { PrysmHapticsBridge.setHapticStrength(it) },
-                valueRange = 0.35f..1.25f,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color(0xFFFA2D48),
-                ),
-            )
+            val presets = listOf("Low" to 0.55f, "High" to 0.85f, "Strong" to 1.15f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                presets.forEach { (label, value) ->
+                    val selected = when (label) {
+                        "Low" -> strength <= 0.65f
+                        "Strong" -> strength >= 0.95f
+                        else -> strength > 0.65f && strength < 0.95f
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) Color(0xFFFA2D48) else Color(0x24FFFFFF))
+                            .clickable {
+                                PrysmHapticsBridge.setHapticStrength(value)
+                                PrysmHapticsBridge.onToggleHapticsHook?.invoke(true)
+                            }
+                            .padding(vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
         }
 
         Row(
