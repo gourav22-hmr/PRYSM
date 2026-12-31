@@ -2154,7 +2154,7 @@ private fun BitChordApp(
     // Search's. Nothing to hold for with every page on the bar.
     val unpinnedPages = remember(navTabConfig) { com.music.bitchord.ui.components.unpinnedNavPages(navTabConfig) }
     val moreDestinationsLabel = stringResource(R.string.more_destinations)
-    androidx.compose.runtime.
+    androidx.compose.runtime.SideEffect {
         com.music.bitchord.ui.components.NavMore.items =
             unpinnedPages.map { com.music.bitchord.ui.components.NavMoreItem(it, pageTabs.getValue(it.id)) }
     }
