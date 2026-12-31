@@ -1862,12 +1862,37 @@ private fun BitChordApp(
     }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
-    androidx.compose.runtime.SideEffect {
+   androidx.compose.runtime.SideEffect {
         PrysmReelsBridge.onTogglePlayPause = {
             if (controller?.isPlaying == true) controller?.pause() else controller?.play()
         }
         PrysmReelsBridge.onNext = { controller?.seekToNextMediaItem() }
         PrysmReelsBridge.onPrevious = { controller?.seekToPrevious() }
+        PrysmReelsBridge.onSelectTrack = { id ->
+            val idx = player.queue.indexOfFirst { it.videoId == id }
+            if (idx >= 0) {
+                controller?.seekTo(idx, 0L)
+                controller?.play()
+                if (idx >= player.queue.size - 2 && !partyState.inParty) {
+                    controller?.loadMoreAutoplay()
+                }
+            }
+        }
+    }
+    LaunchedEffect(player.queue, player.queueIndex, player.song?.thumbnailUrl) {
+        val reelTracks = player.queue.map { song ->
+            PrysmReelsBridge.ReelTrack(
+                id = song.videoId,
+                title = song.title,
+                artist = song.artist,
+                artworkUrl = song.thumbnailUrl,
+            )
+        }
+        PrysmReelsBridge.updateQueue(
+            tracks = reelTracks,
+            activeIndex = player.queueIndex,
+            artworkUrl = player.song?.thumbnailUrl,
+        )
     }
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
     DisposableEffect(controller) {
