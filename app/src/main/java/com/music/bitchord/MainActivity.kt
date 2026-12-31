@@ -1862,7 +1862,7 @@ private fun BitChordApp(
     }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
-    SideEffect {
+    androidx.compose.runtime.SideEffect {
         PrysmReelsBridge.onTogglePlayPause = {
             if (controller?.isPlaying == true) controller?.pause() else controller?.play()
         }
@@ -2154,7 +2154,7 @@ private fun BitChordApp(
     // Search's. Nothing to hold for with every page on the bar.
     val unpinnedPages = remember(navTabConfig) { com.music.bitchord.ui.components.unpinnedNavPages(navTabConfig) }
     val moreDestinationsLabel = stringResource(R.string.more_destinations)
-    androidx.compose.runtime.SideEffect {
+    androidx.compose.runtime.
         com.music.bitchord.ui.components.NavMore.items =
             unpinnedPages.map { com.music.bitchord.ui.components.NavMoreItem(it, pageTabs.getValue(it.id)) }
     }
