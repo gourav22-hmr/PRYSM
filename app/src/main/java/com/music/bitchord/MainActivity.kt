@@ -1862,6 +1862,13 @@ private fun BitChordApp(
     }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
+    SideEffect {
+        PrysmReelsBridge.onTogglePlayPause = {
+            if (controller?.isPlaying == true) controller?.pause() else controller?.play()
+        }
+        PrysmReelsBridge.onNext = { controller?.seekToNextMediaItem() }
+        PrysmReelsBridge.onPrevious = { controller?.seekToPrevious() }
+    }
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
     DisposableEffect(controller) {
         MusicVideoEngine.attach(controller)
