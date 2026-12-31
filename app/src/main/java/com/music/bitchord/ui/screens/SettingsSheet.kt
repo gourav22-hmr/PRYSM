@@ -1488,7 +1488,7 @@ fun SettingsScreen(
                 )
             }
             val appIconTitle = stringResource(R.string.app_icon)
-            row(appIconTitle, "icon", "launcher", "logo") {
+            if (false) row(appIconTitle, "icon", "launcher", "logo") {
                 // Read from the package manager rather than a setting, so it is
                 // whatever the launcher is really showing.
                 var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
