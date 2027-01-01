@@ -60,10 +60,10 @@
     <string name="speed_dial_pins_note">Drag the handles to reorder your pins. Switch one off to unpin it.</string>
     <string name="spotify_canvas_compact_controls">Keep controls visible</string>
     <string name="spotify_algorithm">Use Spotify Recommendations</string>
-    <string name="spotify_algorithm_subtitle">Uses Spotify recommendations for Radio and AutoPlay, played from YouTube Music. When off, Dial uses YouTube Music recommendations.</string>
-    <string name="spotify_like_sync_summary">When you like or unlike a song in Dial, Dial also adds or removes it in your Spotify Liked Songs</string>
-    <string name="spotify_played_playlist">Played in Dial Playlist</string>
-    <string name="spotify_played_playlist_subtitle">Creates a private \"Played in Dial\" playlist on your Spotify account and adds the songs you play here, to help steer Spotify\'s recommendations. It stays hidden in this app.</string>
+    <string name="spotify_algorithm_subtitle">Uses Spotify recommendations for Radio and AutoPlay, played from YouTube Music. When off, PRYSM uses YouTube Music recommendations.</string>
+    <string name="spotify_like_sync_summary">When you like or unlike a song in PRYSM, PRYSM also adds or removes it in your Spotify Liked Songs</string>
+    <string name="spotify_played_playlist">Played in PRYSM Playlist</string>
+    <string name="spotify_played_playlist_subtitle">Creates a private \"Played in PRYSM\" playlist on your Spotify account and adds the songs you play here, to help steer Spotify\'s recommendations. It stays hidden in this app.</string>
     <string name="spotify_played_playlist_summary">Tap to view details and set how many songs to keep</string>
     <string name="spotify_played_keep">Songs to keep</string>
     <string name="spotify_played_keep_note">Once the playlist is full, the oldest songs are removed as new ones are added.</string>
@@ -106,13 +106,13 @@
     <string name="hide_dial_title">Hide title on dial</string>
     <string name="show_dial_title">Show title on dial</string>
     <string name="dial_pin_icon">Pin icon on pinned tiles</string>
-    <string name="dial_settings">Dial</string>
+    <string name="dial_settings">PRYSM</string>
     <string name="dial_labels_default">Show tile names</string>
     <string name="dial_tile_style">Tile style</string>
     <string name="dial_tile_style_none">None</string>
     <string name="dial_tile_style_edge">Edge</string>
     <string name="dial_tile_style_glass">Glass</string>
-    <string name="home_dial_menu">Dial options</string>
+    <string name="home_dial_menu">PRYSM options</string>
     <string name="check_for_updates">Check for Updates</string>
     <string name="checking_for_updates">Checking…</string>
     <string name="update_ready">Update %1$s is available</string>
@@ -169,9 +169,9 @@
     <string name="stats_persona_evening">Evening listener</string>
     <string name="stats_persona_night">Night owl</string>
 <!-- Dial Wrapped -->
-    <string name="dial_wrapped">Dial Wrapped</string>
+    <string name="dial_wrapped">PRYSM Wrapped</string>
     <!-- Inside Dial Wrapped, the app's name as its wordmark: in capitals. -->
-    <string name="dial_wrapped_mark">DIAL Wrapped</string>
+    <string name="dial_wrapped_mark">PRYSM Wrapped</string>
     <string name="wrapped_intro_for_holder">Made for %1$s</string>
     <string name="wrapped_intro_subtitle">Your year in sound, decoded</string>
     <string name="wrapped_loading_stats">Crunching your listening history…</string>
@@ -226,7 +226,7 @@
     <string name="wrapped_share_card">Share Bento Card</string>
     <string name="wrapped_create_top50_playlist">Save Top %1$d Playlist</string>
     <string name="wrapped_playlist_created">Saved to Your Playlists</string>
-    <string name="wrapped_top50_playlist_title">Dial Wrapped · %1$s</string>
+    <string name="wrapped_top50_playlist_title">PRYSM Wrapped · %1$s</string>
     <string name="wrapped_aspect_story">9:16 Story</string>
     <string name="wrapped_aspect_square">1:1 Square</string>
     <string name="wrapped_save_image">Save image</string>
@@ -287,7 +287,7 @@
     <string name="keep_home_subtitle">Keeps Home in memory while you view other pages so it opens with no delay. Uses slightly more memory.</string>
     <string name="enable_logging">Debug Logging</string>
     <string name="enable_logging_subtitle">Turn on to start recording logs. Turn off to save or share the log file.</string>
-    <string name="enable_logging_running">Recording logs, even if you close and reopen Dial. Turn off to save or share the log file.</string>
+    <string name="enable_logging_running">Recording logs, even if you close and reopen PRYSM. Turn off to save or share the log file.</string>
     <string name="log_ready_title">Log recorded</string>
     <string name="log_ready_message">The log file is %1$s. Share it or save it to device storage.</string>
     <string name="share_log">Share</string>
@@ -313,9 +313,9 @@
     <string name="song_fix_restore_details_detail">Back to “%1$s”</string>
     <string name="song_fix_details_restored">Original details restored</string>
     <string name="song_fix_details_saved">Details saved to the file</string>
-    <string name="song_fix_details_unsupported">Saved in Dial only: file type</string>
-    <string name="song_fix_details_denied">Saved in Dial only: no access</string>
-    <string name="song_fix_details_failed">Saved in Dial only</string>
+    <string name="song_fix_details_unsupported">Saved in PRYSM only: file type</string>
+    <string name="song_fix_details_denied">Saved in PRYSM only: no access</string>
+    <string name="song_fix_details_failed">Saved in PRYSM only</string>
     <string name="song_fix_compare_title">Choose song details</string>
     <string name="song_fix_compare_hint">Tap the one to keep. Tap it again to edit it.</string>
     <string name="song_fix_compare_file">Your file</string>
@@ -366,23 +366,23 @@
     <string name="onboarding_finish">Start listening</string>
 
     <!-- Step 0: YouTube Sign-In -->
-    <string name="onboarding_signin_title">Welcome to Dial</string>
+    <string name="onboarding_signin_title">Welcome to PRYSM</string>
     <string name="onboarding_signin_body">Sign in to YouTube Music to bring in your library, personalized mixes, and For You picks.</string>
     <string name="onboarding_signin_button">Sign in with YouTube Music</string>
     <string name="onboarding_signed_in_badge">Signed in to YouTube Music</string>
 
     <!-- Step 1: Quick Themes -->
     <string name="onboarding_theme_title">Pick your look</string>
-    <string name="onboarding_theme_body">Tap a Quick Theme to restyle Dial right away.</string>
+    <string name="onboarding_theme_body">Tap a Quick Theme to restyle PRYSM right away.</string>
     <string name="onboarding_theme_default_tag">Frost · Allo</string>
     <string name="onboarding_theme_apple_tag">Glass · Classic</string>
     <string name="onboarding_theme_google_tag">Vibrant · M3</string>
     <string name="onboarding_theme_appearance_note">You can change your theme and fine-tune every detail anytime in Settings › Appearance.</string>
 
     <!-- Step 2: Dial (Mixes swipe + Pin & reorder) -->
-    <string name="onboarding_dial_title">Meet your Dial</string>
-    <string name="onboarding_dial_mixes_body">Your favorite music sits one tap away. Swipe right on the Dial to reach your Mixes Dial.</string>
-    <string name="onboarding_dial_pins_body">Hold any song, album, playlist, or artist to pin it to your Dial — then hold and drag pinned tiles to reorder them.</string>
+    <string name="onboarding_dial_title">Meet your PRYSM</string>
+    <string name="onboarding_dial_mixes_body">Your favorite music sits one tap away. Swipe right on the Grid to reach your Mixes.</string>
+    <string name="onboarding_dial_pins_body">Hold any song, album, playlist, or artist to pin it to your Home — then hold and drag pinned tiles to reorder them.</string>
     <string name="onboarding_beat_mixes">Mixes swipe</string>
     <string name="onboarding_beat_pin_reorder">Pin &amp; reorder</string>
     <string name="onboarding_mixes_swipe_hint">Swipe to get to the mixes dial</string>
@@ -390,12 +390,12 @@
 
     <!-- Step 3: "..." Page Settings -->
     <string name="onboarding_dial_menu_title">Page settings</string>
-    <string name="onboarding_dial_menu_body">Tap your photo to customize your Dial’s grid, sources, labels, and more. Every page in Dial has its own settings right there.</string>
+    <string name="onboarding_dial_menu_body">Tap your photo to customize your grid, sources, labels, and more. Every page in PRYSM has its own settings right there.</string>
     <string name="onboarding_dial_menu_tap_hint">Opening page settings…</string>
 
     <!-- Step 4: For You & Mood Badges -->
     <string name="onboarding_foryou_title">For You &amp; mood badges</string>
-    <string name="onboarding_foryou_body">Scroll below your Dials to explore your For You feed, and tap any mood badge at the top to filter it instantly.</string>
+    <string name="onboarding_foryou_body">Scroll below your Pins to explore your For You feed, and tap any mood badge at the top to filter it instantly.</string>
     <string name="onboarding_mood_tap_hint">Tap mood badges to filter</string>
 
     <!-- Step 5: Navigation Bar & Hold-to-Press FAB Menu -->
@@ -425,16 +425,16 @@
     <string name="developer_options_enabled">Developer options are on</string>
     <string name="developer_options_already">Developer options are already on</string>
     <string name="developer_placeholder_account">Placeholder Account</string>
-    <string name="developer_placeholder_account_subtitle">Adds a signed-out account to the account switcher so you can view Dial without a YouTube Music account</string>
+    <string name="developer_placeholder_account_subtitle">Adds a signed-out account to the account switcher so you can view PRYSM without a YouTube Music account</string>
     <string name="developer_placeholder_name">Placeholder</string>
     <string name="developer_placeholder_handle">Not signed in</string>
     <string name="developer_onboarding">Onboarding Tour</string>
     <string name="developer_chip_tuner">Tune Player Chips</string>
     <string name="developer_chip_tuner_subtitle">Shows sliders over YouTube Music cover art to adjust chip and button opacity, lightness, and accent color</string>
-    <string name="developer_onboarding_subtitle">Restarts Dial and shows the first-launch tour</string>
+    <string name="developer_onboarding_subtitle">Restarts PRYSM and shows the first-launch tour</string>
     <string name="developer_stock_settings">Default Settings Test</string>
     <string name="developer_stock_settings_subtitle">Sets all settings to their defaults temporarily. Turn off to return to your saved settings.</string>
-    <string name="developer_stock_settings_on">All settings are at their defaults. Turn off to return to your saved settings. Dial does not save changes made while this mode is on.</string>
+    <string name="developer_stock_settings_on">All settings are at their defaults. Turn off to return to your saved settings. PRYSM does not save changes made while this mode is on.</string>
     <string name="nav_shortcut_mixes">Mixes</string>
     <string name="podcast_channels">Channels</string>
     <string name="subscriptions_no_channels">No podcast channels in your library yet</string>
@@ -489,7 +489,7 @@
     <string name="sync_stop_text">Do you want to stop the sync of “%1$s”? Both playlists stay.</string>
     <string name="sync_merge_title">Merge?</string>
     <string name="sync_merge_text">%1$s already has a playlist with the name “%2$s”. Do you want to add the missing songs to it?</string>
-    <string name="sync_hint">Dial copies this playlist to each service that you select. When you change the playlist in Dial, Dial changes the copies too.</string>
+    <string name="sync_hint">PRYSM copies this playlist to each service that you select. When you change the playlist in PRYSM, PRYSM changes the copies too.</string>
     <string name="sync_no_destinations">To sync this playlist, sign in to Spotify, Plex, or Jellyfin.</string>
     <string name="sync_on">Synced</string>
     <string name="sync_progress">%1$s: %2$d of %3$d songs</string>
@@ -508,12 +508,12 @@
     <string name="delete_done">Playlist deleted</string>
     <string name="delete_failed_on">Couldn’t delete on %1$s</string>
     <string name="glass_quality">Glass quality</string>
-    <string name="glass_quality_subtitle">Sets how sharp the picture behind the glass is. A lower setting can make Dial run more smoothly.</string>
+    <string name="glass_quality_subtitle">Sets how sharp the picture behind the glass is. A lower setting can make PRYSM run more smoothly.</string>
     <string name="glass_quality_low">Low</string>
     <string name="glass_quality_medium">Medium</string>
     <string name="glass_quality_high">High</string>
     <string name="glass_extra_layers">Extra glass layers</string>
-    <string name="glass_extra_layers_subtitle">Small buttons are also glass. When this is off, they have a plain color, and Dial can run more smoothly.</string>
+    <string name="glass_extra_layers_subtitle">Small buttons are also glass. When this is off, they have a plain color, and PRYSM can run more smoothly.</string>
     <string name="sync_details">Sync details</string>
     <string name="sync_page_title">Playlist sync</string>
     <string name="sync_not_found_on">Not found on %1$s (%2$d)</string>
@@ -529,8 +529,8 @@
     <string name="sync_pick_title">Pick the %1$s song</string>
     <string name="sync_search_hint">Search %1$s</string>
     <string name="sync_search_none">%1$s found nothing. Try other words.</string>
-    <string name="sync_search_failed">Dial cannot search %1$s. Try again.</string>
-    <string name="sync_read_failed">Dial cannot read the playlist.</string>
+    <string name="sync_search_failed">PRYSM cannot search %1$s. Try again.</string>
+    <string name="sync_read_failed">PRYSM cannot read the playlist.</string>
     <string name="sync_change_services">Change services</string>
     <string name="sync_videos">Videos</string>
 
@@ -544,12 +544,12 @@
     <string name="profile_menu_collapsed">Collapsed</string>
     <string name="sync_remove_title">Remove song?</string>
     <string name="sync_remove_title_many">Remove %1$d songs?</string>
-    <string name="sync_remove_text">Dial takes the song out of the %1$s playlist.</string>
-    <string name="sync_remove_text_many">Dial takes the songs out of the %1$s playlist.</string>
+    <string name="sync_remove_text">PRYSM takes the song out of the %1$s playlist.</string>
+    <string name="sync_remove_text_many">PRYSM takes the songs out of the %1$s playlist.</string>
     <string name="sync_remove_all">Remove all</string>
     <string name="sync_removed">Removed from %1$s</string>
     <string name="sync_remove_failed">Could not remove</string>
-    <string name="spotify_matching_wait">Dial is still matching songs</string>
+    <string name="spotify_matching_wait">PRYSM is still matching songs</string>
     <string name="sync_device_files">Device files</string>
     <string name="sync_device_hint">Search your music folder</string>
     <string name="sync_device_none">No file in your music folder matches. Check the folder in Settings.</string>
