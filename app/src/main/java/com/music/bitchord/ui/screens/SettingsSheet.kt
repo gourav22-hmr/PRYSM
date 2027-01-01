@@ -4942,16 +4942,44 @@ private fun SettingsColophon(version: String, onShowUpdate: () -> Unit) {
             Text(
                 // Just the pixel "DIAL" from Home's title, set larger than it
                 // ever is there, rather than the whole app name.
-                text = "PRYSM",
-                color = dialColor,
-                fontFamily = Tiny5Lcd,
-                fontWeight = FontWeight.W400,
-                fontSize = 44.sp,
-                letterSpacing = 2.sp,
-                maxLines = 1,
-                textAlign = TextAlign.Center,
-            )
-        }
+                Text(
+            text = buildAnnotatedString {
+                withLink(
+                    LinkAnnotation.Url(
+                        "https://github.com/gourav22-hmr",
+                        TextLinkStyles(style = SpanStyle(color = dialColor)),
+                    ),
+                ) {
+                    append("developed by gourav22-hmr")
+                }
+            },
+            fontFamily = Tiny5Lcd,
+            fontWeight = FontWeight.W400,
+            fontSize = 15.sp,
+            letterSpacing = 1.sp,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = buildAnnotatedString {
+                append("Instagram  ·  ")
+                withLink(
+                    LinkAnnotation.Url(
+                        "https://instagram.com/go_ur_av_hmr",
+                        TextLinkStyles(
+                            style = SpanStyle(
+                                color = MaterialTheme.colorScheme.primary,
+                                textDecoration = TextDecoration.Underline,
+                            ),
+                        ),
+                    ),
+                ) {
+                    append("@go_ur_av_hmr")
+                }
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
         Text(
             text = buildAnnotatedString {
                 append("v$version  ·  ")
