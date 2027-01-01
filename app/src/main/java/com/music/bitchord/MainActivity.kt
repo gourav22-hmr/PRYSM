@@ -1862,37 +1862,40 @@ private fun BitChordApp(
     }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
-   androidx.compose.runtime.SideEffect {
-        PrysmReelsBridge.onTogglePlayPause = {
-            if (controller?.isPlaying == true) controller?.pause() else controller?.play()
-        }
-        PrysmReelsBridge.onNext = { controller?.seekToNextMediaItem() }
-        PrysmReelsBridge.onPrevious = { controller?.seekToPrevious() }
-        PrysmReelsBridge.onSelectTrack = { id ->
-            val idx = player.queue.indexOfFirst { it.videoId == id }
-            if (idx >= 0) {
-                controller?.seekTo(idx, 0L)
-                controller?.play()
-                if (idx >= player.queue.size - 2 && !partyState.inParty) {
-                    controller?.loadMoreAutoplay()
-                }
-            }
-        }
-    }
-    LaunchedEffect(player.queue, player.queueIndex, player.song?.thumbnailUrl) {
-        val reelTracks = player.queue.map { song ->
-            PrysmReelsBridge.ReelTrack(
-                id = song.videoId,
-                title = song.title,
-                artist = song.artist,
-                artworkUrl = song.thumbnailUrl,
-            )
-        }
-        PrysmReelsBridge.updateQueue(
-            tracks = reelTracks,
-            activeIndex = player.queueIndex,
-            artworkUrl = player.song?.thumbnailUrl,
+ val prysmVibesRequested by PrysmReelsBridge.isOpen.collectAsStateWithLifecycle()
+    LaunchedEffect(prysmVibesRequested) {
+        if (!prysmVibesRequested) return@LaunchedEffect
+        PrysmReelsBridge.close()
+        val queries = listOf(
+            "instagram reels trending songs india",
+            "youtube music trending songs india",
+            "viral hits trending music",
+            "trending punjabi hindi viral songs",
         )
+        val pickQuery = queries.random()
+        com.music.bitchord.ui.components.DialToast.makeText(
+            context,
+            "Loading PRYSM Vibes...",
+            Toast.LENGTH_SHORT,
+            ToastGlyph.DONE,
+        ).show()
+        val tracks = YtMusicRepository.search(pickQuery, SearchFilter.SONGS).getOrNull()
+            ?.filterIsInstance<SearchResult.Track>()
+            ?.map { it.song }
+            .orEmpty()
+        val activeController = controller
+        if (tracks.isNotEmpty() && activeController != null) {
+            val shuffled = tracks.shuffled()
+            activeController.playSongs(shuffled, 0)
+            if (reducePlayerMotion) showNowPlaying = true else playerSheetMotion.open()
+        } else {
+            com.music.bitchord.ui.components.DialToast.makeText(
+                context,
+                R.string.couldnt_load_tracks,
+                Toast.LENGTH_SHORT,
+                ToastGlyph.ERROR,
+            ).show()
+        }
     }
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
     DisposableEffect(controller) {
