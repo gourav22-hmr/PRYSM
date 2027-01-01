@@ -1,14 +1,17 @@
 package com.music.bitchord.playback
 
 import com.music.bitchord.playback.audio.AudioBlock
+import com.music.bitchord.ui.player.PrysmHapticsBridge
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /**
- * Dial loudness normalization + peak limiter + PRYSM real-time PCM Kick-Bass Haptics
- * and optional "Insta Punch" speaker warmth mode.
+ * Dial loudness normalization + peak limiter + PRYSM real-time PCM Kick-Bass Haptics,
+ * "Insta Punch" speaker warmth mode, and "PRYSM Spatial HD" Float32 3D earphone DSP
+ * (sub-bass punch, anti-mud, silky air sheen, Mid/Side stereo widener, soft-knee limiter).
  */
 class LoudnessProcessor {
 
@@ -50,6 +53,22 @@ class LoudnessProcessor {
     private var punchLp = 0f
     private var punchCoef = 0f
 
+    // PRYSM Spatial HD Float32 earphone DSP states (per-channel L/R)
+    private var subLpL = 0f
+    private var subLpR = 0f
+    private var mudLpL = 0f
+    private var mudLpR = 0f
+    private var mudHpL = 0f
+    private var mudHpR = 0f
+    private var airLpL = 0f
+    private var airLpR = 0f
+    private var sideBassLp = 0f
+    private var subCoef = 0f
+    private var mudLoCoef = 0f
+    private var mudHiCoef = 0f
+    private var airCoef = 0f
+    private var sideBassCoef = 0f
+
     @Volatile
     private var snap = true
 
@@ -74,6 +93,11 @@ class LoudnessProcessor {
         releaseCoef = coefficient(RELEASE_SECONDS, sampleRate)
         lpCoef = onePoleCoef(HAPTIC_CUTOFF_HZ, sampleRate)
         punchCoef = onePoleCoef(PUNCH_CUTOFF_HZ, sampleRate)
+        subCoef = onePoleCoef(SPATIAL_SUB_HZ, sampleRate)
+        mudLoCoef = onePoleCoef(SPATIAL_MUD_LO_HZ, sampleRate)
+        mudHiCoef = onePoleCoef(SPATIAL_MUD_HI_HZ, sampleRate)
+        airCoef = onePoleCoef(SPATIAL_AIR_HZ, sampleRate)
+        sideBassCoef = onePoleCoef(SPATIAL_SIDE_MONO_HZ, sampleRate)
         resetHapticState()
         snap = true
     }
@@ -96,6 +120,15 @@ class LoudnessProcessor {
         lp1 = 0f
         lp2 = 0f
         punchLp = 0f
+        subLpL = 0f
+        subLpR = 0f
+        mudLpL = 0f
+        mudLpR = 0f
+        mudHpL = 0f
+        mudHpR = 0f
+        airLpL = 0f
+        airLpR = 0f
+        sideBassLp = 0f
         fastEnv = 0f
         slowEnv = 0f
         prevFastEnv = 0f
@@ -104,12 +137,13 @@ class LoudnessProcessor {
     }
 
     /**
-     * Keeps DspChain feeding audio blocks whenever PRYSM Music Haptics or Insta Punch is ON.
+     * Keeps DspChain feeding audio blocks whenever PRYSM Music Haptics, Insta Punch, or Spatial HD is ON.
      * Remains bit-exact idle when all features are OFF.
      */
     val isIdle: Boolean
         get() = !PrysmHapticEngine.hapticsEnabled.value &&
             !PrysmHapticEngine.instaPunchEnabled.value &&
+            !PrysmHapticsBridge.spatialEnabled.value &&
             !holdLimiter && !snap && currentGain == 1f && currentTrim == 1f &&
             reduction == 1f && trimTarget >= 1f && targetGain() == 1f
 
@@ -120,6 +154,7 @@ class LoudnessProcessor {
 
         val hapticsOn = PrysmHapticEngine.hapticsEnabled.value
         val instaPunchOn = PrysmHapticEngine.instaPunchEnabled.value
+        val spatialOn = PrysmHapticsBridge.spatialEnabled.value
 
         val targetGain = targetGain() * if (instaPunchOn) INSTA_MAKEUP_GAIN else 1f
         val targetTrim = trimTarget
@@ -129,7 +164,7 @@ class LoudnessProcessor {
             snap = false
         }
 
-        if (!hapticsOn && !instaPunchOn && !holdLimiter && targetGain == 1f && targetTrim >= 1f &&
+        if (!hapticsOn && !instaPunchOn && !spatialOn && !holdLimiter && targetGain == 1f && targetTrim >= 1f &&
             abs(currentGain - 1f) < SETTLED && currentTrim >= 1f - SETTLED && reduction >= PARK_REDUCTION
         ) {
             currentGain = 1f
@@ -146,6 +181,15 @@ class LoudnessProcessor {
         var l1 = lp1
         var l2 = lp2
         var pLp = punchLp
+        var sSubL = subLpL
+        var sSubR = subLpR
+        var sMudLoL = mudLpL
+        var sMudLoR = mudLpR
+        var sMudHiL = mudHpL
+        var sMudHiR = mudHpR
+        var sAirL = airLpL
+        var sAirR = airLpR
+        var sSideBass = sideBassLp
         var eSum = blockEnergySum
         var eCount = blockFrames
 
@@ -159,6 +203,43 @@ class LoudnessProcessor {
                 pLp += (mono - pLp) * punchCoef
                 val bassBoost = pLp * INSTA_BASS_AMOUNT
                 for (c in 0 until channels) samples[index + c] += bassBoost
+            }
+
+            if (spatialOn && channels >= 2) {
+                // -1.5 dB pre-gain headroom prevents clipping / distortion on high volume
+                var left = samples[index] * SPATIAL_HEADROOM
+                var right = samples[index + 1] * SPATIAL_HEADROOM
+
+                // Tight sub-bass shelf (~85 Hz)
+                sSubL += (left - sSubL) * subCoef
+                sSubR += (right - sSubR) * subCoef
+
+                // Gentle anti-mud band dip (~180-360 Hz) so vocals stay crystal clear
+                sMudLoL += (left - sMudLoL) * mudLoCoef
+                sMudLoR += (right - sMudLoR) * mudLoCoef
+                sMudHiL += (left - sMudHiL) * mudHiCoef
+                sMudHiR += (right - sMudHiR) * mudHiCoef
+                val mudL = sMudHiL - sMudLoL
+                val mudR = sMudHiR - sMudLoR
+
+                // Silky high-frequency air sheen (~8.5 kHz) for crisp Apple-Music-like separation
+                sAirL += (left - sAirL) * airCoef
+                sAirR += (right - sAirR) * airCoef
+                val airL = left - sAirL
+                val airR = right - sAirR
+
+                left += sSubL * SPATIAL_SUB_GAIN - mudL * SPATIAL_MUD_DIP + airL * SPATIAL_AIR_GAIN
+                right += sSubR * SPATIAL_SUB_GAIN - mudR * SPATIAL_MUD_DIP + airR * SPATIAL_AIR_GAIN
+
+                // Dynamic Mid/Side 3D stereo widener (keeps sub-bass mono-tight in center)
+                val mid = (left + right) * 0.5f
+                val side = (left - right) * 0.5f
+                sSideBass += (side - sSideBass) * sideBassCoef
+                val sideHigh = side - sSideBass
+                val wideSide = sSideBass * 0.65f + sideHigh * SPATIAL_WIDTH
+
+                samples[index] = softKnee(mid + wideSide)
+                samples[index + 1] = softKnee(mid - wideSide)
             }
 
             if (hapticsOn) {
@@ -214,8 +295,25 @@ class LoudnessProcessor {
         lp1 = l1
         lp2 = l2
         punchLp = pLp
+        subLpL = sSubL
+        subLpR = sSubR
+        mudLpL = sMudLoL
+        mudLpR = sMudLoR
+        mudHpL = sMudHiL
+        mudHpR = sMudHiR
+        airLpL = sAirL
+        airLpR = sAirR
+        sideBassLp = sSideBass
         blockEnergySum = eSum
         blockFrames = eCount
+    }
+
+    private fun softKnee(x: Float): Float {
+        val ax = abs(x)
+        if (ax <= SOFT_KNEE) return x
+        val sign = if (x >= 0f) 1f else -1f
+        val excess = (ax - SOFT_KNEE) / (1f - SOFT_KNEE + 0.0001f)
+        return sign * (SOFT_KNEE + (1f - SOFT_KNEE) * tanh(excess.toDouble()).toFloat())
     }
 
     private fun targetGain(): Float = mediaId?.let { runCatching { gainFor(it) }.getOrNull() } ?: 1f
@@ -242,5 +340,18 @@ class LoudnessProcessor {
         private const val MIN_KICK_RMS = 0.022f
         private const val INSTA_MAKEUP_GAIN = 1.18f
         private const val INSTA_BASS_AMOUNT = 0.34f
+
+        // PRYSM Spatial HD (Float32 Dolby-style earphone DSP)
+        private const val SPATIAL_HEADROOM = 0.84f // -1.5 dB anti-distortion headroom
+        private const val SPATIAL_SUB_HZ = 85.0
+        private const val SPATIAL_SUB_GAIN = 0.28f
+        private const val SPATIAL_MUD_LO_HZ = 180.0
+        private const val SPATIAL_MUD_HI_HZ = 360.0
+        private const val SPATIAL_MUD_DIP = 0.14f
+        private const val SPATIAL_AIR_HZ = 8500.0
+        private const val SPATIAL_AIR_GAIN = 0.18f
+        private const val SPATIAL_SIDE_MONO_HZ = 120.0
+        private const val SPATIAL_WIDTH = 1.38f
+        private const val SOFT_KNEE = 0.84f
     }
 }
