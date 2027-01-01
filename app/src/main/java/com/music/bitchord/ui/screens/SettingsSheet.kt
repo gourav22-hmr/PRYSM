@@ -4939,9 +4939,19 @@ private fun SettingsColophon(version: String, onShowUpdate: () -> Unit) {
                 refreshing = checking,
                 modifier = Modifier.height(34.dp),
             )
-            Text(
+          Text(
                 // Just the pixel "DIAL" from Home's title, set larger than it
                 // ever is there, rather than the whole app name.
+                text = "PRYSM",
+                color = dialColor,
+                fontFamily = Tiny5Lcd,
+                fontWeight = FontWeight.W400,
+                fontSize = 44.sp,
+                letterSpacing = 2.sp,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
+        }
                 Text(
             text = buildAnnotatedString {
                 withLink(
