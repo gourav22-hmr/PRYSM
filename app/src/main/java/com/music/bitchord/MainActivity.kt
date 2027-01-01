@@ -1862,7 +1862,8 @@ private fun BitChordApp(
     }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
- val prysmVibesRequested by PrysmReelsBridge.isOpen.collectAsStateWithLifecycle()
+    val prysmVibesRequested by PrysmReelsBridge.isOpen.collectAsStateWithLifecycle()
+    val prysmVibesScope = rememberCoroutineScope()
     LaunchedEffect(prysmVibesRequested) {
         if (!prysmVibesRequested) return@LaunchedEffect
         PrysmReelsBridge.close()
@@ -1879,22 +1880,32 @@ private fun BitChordApp(
             Toast.LENGTH_SHORT,
             ToastGlyph.DONE,
         ).show()
-        val tracks = YtMusicRepository.search(pickQuery, SearchFilter.SONGS).getOrNull()
-            ?.filterIsInstance<SearchResult.Track>()
-            ?.map { it.song }
-            .orEmpty()
-        val activeController = controller
-        if (tracks.isNotEmpty() && activeController != null) {
-            val shuffled = tracks.shuffled()
-            activeController.playSongs(shuffled, 0)
-            if (reducePlayerMotion) showNowPlaying = true else playerSheetMotion.open()
-        } else {
-            com.music.bitchord.ui.components.DialToast.makeText(
-                context,
-                R.string.couldnt_load_tracks,
-                Toast.LENGTH_SHORT,
-                ToastGlyph.ERROR,
-            ).show()
+        prysmVibesScope.launch {
+            val firstTracks = YtMusicRepository.search(pickQuery, SearchFilter.SONGS).getOrNull()
+                ?.filterIsInstance<SearchResult.Track>()
+                ?.map { it.song }
+                .orEmpty()
+            val tracks = if (firstTracks.isNotEmpty()) {
+                firstTracks
+            } else {
+                YtMusicRepository.search("trending songs", SearchFilter.SONGS).getOrNull()
+                    ?.filterIsInstance<SearchResult.Track>()
+                    ?.map { it.song }
+                    .orEmpty()
+            }
+            val activeController = controller
+            if (tracks.isNotEmpty() && activeController != null) {
+                val shuffled = tracks.shuffled()
+                activeController.playSongs(shuffled, 0)
+                if (reducePlayerMotion) showNowPlaying = true else playerSheetMotion.open()
+            } else {
+                com.music.bitchord.ui.components.DialToast.makeText(
+                    context,
+                    R.string.couldnt_load_tracks,
+                    Toast.LENGTH_SHORT,
+                    ToastGlyph.ERROR,
+                ).show()
+            }
         }
     }
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
