@@ -482,7 +482,7 @@
     <string name="high_performance_active">%1$d Hz requested. Android can lower it when necessary.</string>
     <string name="beta">Beta</string>
     <string name="refresh_rate">Refresh Rate</string>
-    <string name="high_performance_battery_needed">Set Dial battery usage to Unrestricted. Tap to open settings.</string>
+    <string name="high_performance_battery_needed">Set PRYSM battery usage to Unrestricted. Tap to open settings.</string>
     <string name="disable_haptics">Turn Off Haptics</string>
     <string name="disable_haptics_subtitle">Stops all vibration feedback in Dial</string>
     <string name="hide_ai_music">Hide AI Music</string>
@@ -1122,7 +1122,7 @@
     <string name="bit_perfect_output">Bit-Perfect Output</string>
     <string name="bit_perfect_bypassed_footer">Bit-perfect output is active. Dial skips the faded settings and does not request Dolby Atmos versions. These settings work again when you disconnect the DAC or turn off this mode.</string>
     <string name="bit_perfect_sheet_warning">Sends the song to the DAC with no changes. Dial skips the equalizer, loudness normalization, crossfade, Automix, playback speed, and app volume.</string>
-    <string name="bit_perfect_mode_off_subtitle">Audio goes through the Android mixer and Dial effects</string>
+    <string name="bit_perfect_mode_off_subtitle">Audio goes through the Android mixer and PRYSM effects</string>
     <string name="bit_perfect_mode_usb_android">USB DAC</string>
     <string name="bit_perfect_mode_usb_android_subtitle">Android 14 opens the DAC at the sample rate and bit depth of each song, without mixing or resampling</string>
     <string name="bit_perfect_requires_android_14">Needs Android 14 or later</string>
@@ -1334,7 +1334,7 @@
     <string name="artist_signatures_unconfigured">Not set — tap to enter the API URL</string>
     <string name="artist_signatures_test_failed">Could not reach the API at that URL</string>
     <string name="signed_by">Signed by %1$s</string>
-    <string name="direct_source_stream_subtitle">Playback starts only after an addon finds a source. If no addon finds a match, Dial uses YouTube Music.</string>
+    <string name="direct_source_stream_subtitle">Playback starts only after an addon finds a source. If no addon finds a match, PRYSM uses YouTube Music.</string>
     <string name="sync_downloaded_playlists">Keep Playlists Updated</string>
     <string name="sync_downloaded_playlists_subtitle">Checks two times each day and downloads new songs in your downloaded playlists</string>
     <string name="playlist_sync_ask_title">New songs in %1$s: %2$d</string>
@@ -1400,7 +1400,7 @@
     <string name="canvas_cover_thumbnail">Cover beside the title over a Canvas</string>
     <string name="canvas_cover_thumbnail_subtitle">The album cover shows small beside the song name while a Canvas plays.</string>
     <string name="downloads_kept_private">Downloads stay inside Dial</string>
-    <string name="addon_disclaimer">Dial does not supply, approve, or support third-party addons.</string>
+    <string name="addon_disclaimer">PRYSM does not supply, approve, or support third-party addons.</string>
     <string name="ui_flip">Adaptive Contrast</string>
     <string name="ui_flip_subtitle">Uses dark text and buttons on bright cover art</string>
     <string name="toggle_visibility">Player Elements</string>
