@@ -5006,7 +5006,7 @@ private fun SettingsColophon(version: String, onShowUpdate: () -> Unit) {
                 append("Instagram  ·  ")
                 withLink(
                     LinkAnnotation.Url(
-                        "https://instagram.com/go_ur_av_hmr",
+                        "https://instagram.com/prysm_hmr",
                         TextLinkStyles(
                             style = SpanStyle(
                                 color = MaterialTheme.colorScheme.primary,
