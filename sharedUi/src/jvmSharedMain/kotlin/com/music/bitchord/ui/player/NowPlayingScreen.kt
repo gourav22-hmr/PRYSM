@@ -2462,6 +2462,14 @@ fun NowPlayingScreen(
         }
     }
     val isVibesMode = song.playbackSource == "PRYSM Vibes"
+    val vibesDummySlide = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isVibesMode, queueOpen) {
+        if (isVibesMode) {
+            queueOpen = false
+            queueSlide.floatValue = 0f
+            vibesDummySlide.floatValue = 0f
+        }
+    }
     val toggleQueue: () -> Unit = {
         if (isVibesMode) {
             if (queueOpen) {
@@ -3326,7 +3334,7 @@ fun NowPlayingScreen(
     val openPlaybackOrigin: () -> Unit = {
         if (playedBy != null) {
             onListenTogether()
-        } else if (song.playbackSourceType == PlaybackSourceType.QUEUE) {
+        } else if (!isVibesMode && song.playbackSourceType == PlaybackSourceType.QUEUE) {
             queueOpen = true
             closeLyrics()
         } else {
@@ -5402,7 +5410,7 @@ fun NowPlayingScreen(
                                         down = down,
                                         travel = bandBottom - bandTop -
                                             HEADER_HEIGHT.toPx(),
-                                        slide = queueSlide,
+                                        slide = if (isVibesMode) vibesDummySlide else queueSlide,
                                         onHold = { queueDragging = it },
                                         onSettle = { open ->
                                             if (isVibesMode) {
@@ -5488,7 +5496,7 @@ fun NowPlayingScreen(
                                 dragQueueIn(
                                     down = down,
                                     travel = dismissBandBottom - dismissBandTop - HEADER_HEIGHT.toPx(),
-                                    slide = queueSlide,
+                                    slide = if (isVibesMode) vibesDummySlide else queueSlide,
                                     onHold = { queueDragging = it },
                                     onSettle = { open ->
                                         if (isVibesMode) {
@@ -5516,7 +5524,7 @@ fun NowPlayingScreen(
                                 } else {
                                     dismissBandBottom - dismissBandTop - HEADER_HEIGHT.toPx()
                                 },
-                                slide = queueSlide,
+                                slide = if (isVibesMode) vibesDummySlide else queueSlide,
                                 onHold = { queueDragging = it },
                                 onSettle = { open ->
                                     if (isVibesMode) {
