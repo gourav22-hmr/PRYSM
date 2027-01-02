@@ -1964,7 +1964,7 @@ private fun BitChordApp(
                     secondaryPick.add(song)
                 }
             }
-            val mixedQueue = (primaryPick + secondaryPick).take(25)
+            val mixedQueue = (primaryPick + secondaryPick).take(25).map { it.copy(playbackSource = "PRYSM Vibes") }
 
             val activeController = controller
             if (mixedQueue.isNotEmpty() && activeController != null) {
