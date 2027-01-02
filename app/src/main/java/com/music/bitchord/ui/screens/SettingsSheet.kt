@@ -37,7 +37,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -5190,10 +5194,10 @@ private fun PrysmAudioLabDialog(onDismiss: () -> Unit) {
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.ArrowBack,
+                                imageVector = Icons.Rounded.ChevronRight,
                                 contentDescription = "Back",
                                 tint = onBg,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = 180f },
                             )
                         }
                         Column {
