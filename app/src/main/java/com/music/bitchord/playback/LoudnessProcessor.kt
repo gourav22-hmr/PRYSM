@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * and SettingsSheet UI read/write it with zero overhead.
  */
 object PrysmSpatialState {
+    private var prefs: android.content.SharedPreferences? = null
+
     private val _posX = MutableStateFlow(0f)
     val posX: StateFlow<Float> = _posX.asStateFlow()
 
@@ -31,10 +33,30 @@ object PrysmSpatialState {
     private val _locked = MutableStateFlow(false)
     val locked: StateFlow<Boolean> = _locked.asStateFlow()
 
+    fun attach(context: android.content.Context) {
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences("prysm_audio_lab_prefs", android.content.Context.MODE_PRIVATE)
+        prefs = p
+        _posX.value = p.getFloat("pos_x", 0f).coerceIn(-1f, 1f)
+        _posY.value = p.getFloat("pos_y", 0f).coerceIn(-1f, 1f)
+        _orbitEnabled.value = p.getBoolean("orbit_on", false)
+        _locked.value = p.getBoolean("locked", false)
+    }
+
+    private fun save() {
+        prefs?.edit()
+            ?.putFloat("pos_x", _posX.value)
+            ?.putFloat("pos_y", _posY.value)
+            ?.putBoolean("orbit_on", _orbitEnabled.value)
+            ?.putBoolean("locked", _locked.value)
+            ?.apply()
+    }
+
     fun setPosition(x: Float, y: Float) {
         if (_locked.value) return
         _posX.value = x.coerceIn(-1f, 1f)
         _posY.value = y.coerceIn(-1f, 1f)
+        save()
     }
 
     internal fun updateOrbitPosition(x: Float, y: Float) {
@@ -45,10 +67,12 @@ object PrysmSpatialState {
     fun toggleOrbit() {
         if (_locked.value) return
         _orbitEnabled.value = !_orbitEnabled.value
+        save()
     }
 
     fun toggleLocked() {
         _locked.value = !_locked.value
+        save()
     }
 
     fun resetToCenter() {
@@ -56,6 +80,7 @@ object PrysmSpatialState {
         _locked.value = false
         _posX.value = 0f
         _posY.value = 0f
+        save()
     }
 }
 
@@ -294,17 +319,17 @@ class LoudnessProcessor {
                     sAirR += (right - sAirR) * airCoef
                     val airL = left - sAirL
                     val airR = right - sAirR
-                    val heightBoost = 1f + (-effY).coerceIn(0f, 1f) * 0.30f
+                    val heightBoost = 1f
 
-                    left += sSubL * SPATIAL_SUB_GAIN - mudL * SPATIAL_MUD_DIP + airL * (SPATIAL_AIR_GAIN * heightBoost)
-                    right += sSubR * SPATIAL_SUB_GAIN - mudR * SPATIAL_MUD_DIP + airR * (SPATIAL_AIR_GAIN * heightBoost)
+                    left += sSubL * SPATIAL_SUB_GAIN - mudL * SPATIAL_MUD_DIP - airL * (SPATIAL_AIR_TAME * heightBoost)
+                    right += sSubR * SPATIAL_SUB_GAIN - mudR * SPATIAL_MUD_DIP - airR * (SPATIAL_AIR_TAME * heightBoost)
 
                     // Dynamic Mid/Side 3D stereo widener (keeps sub-bass mono-tight in center)
                     val mid = (left + right) * 0.5f
                     val side = (left - right) * 0.5f
                     sSideBass += (side - sSideBass) * sideBassCoef
                     val sideHigh = side - sSideBass
-                    val wideSide = sSideBass * 0.65f + sideHigh * SPATIAL_WIDTH
+                    val wideSide = sSideBass * 0.80f + sideHigh * SPATIAL_WIDTH
                     left = mid + wideSide
                     right = mid - wideSide
                 }
@@ -421,20 +446,20 @@ class LoudnessProcessor {
         private const val RISING_RATIO = 1.05f
         private const val ONSET_RATIO = 1.28f
         private const val MIN_KICK_RMS = 0.022f
-        private const val INSTA_MAKEUP_GAIN = 1.18f
-        private const val INSTA_BASS_AMOUNT = 0.34f
+        private const val INSTA_MAKEUP_GAIN = 1.00f
+        private const val INSTA_BASS_AMOUNT = 0.12f
 
         // PRYSM Spatial HD (Float32 Dolby-style earphone DSP)
-        private const val SPATIAL_HEADROOM = 0.84f // -1.5 dB anti-distortion headroom
+        private const val SPATIAL_HEADROOM = 0.82f // clean dynamic headroom for panning swings
         private const val SPATIAL_SUB_HZ = 85.0
-        private const val SPATIAL_SUB_GAIN = 0.28f
+        private const val SPATIAL_SUB_GAIN = 0.08f
         private const val SPATIAL_MUD_LO_HZ = 180.0
         private const val SPATIAL_MUD_HI_HZ = 360.0
-        private const val SPATIAL_MUD_DIP = 0.14f
-        private const val SPATIAL_AIR_HZ = 8500.0
-        private const val SPATIAL_AIR_GAIN = 0.18f
+        private const val SPATIAL_MUD_DIP = 0.02f
+        private const val SPATIAL_AIR_HZ = 9500.0
+        private const val SPATIAL_AIR_TAME = 0.06f // gently smooths 120kbps shrill/metallic highs
         private const val SPATIAL_SIDE_MONO_HZ = 120.0
-        private const val SPATIAL_WIDTH = 1.38f
-        private const val SOFT_KNEE = 0.84f
+        private const val SPATIAL_WIDTH = 1.06f
+        private const val SOFT_KNEE = 0.94f
     }
 }
