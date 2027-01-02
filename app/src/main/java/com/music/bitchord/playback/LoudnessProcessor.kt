@@ -6,7 +6,58 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sqrt
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.tanh
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Shared real-time state for PRYSM Audio Lab's 3D Audio draggable sound-stage orb
+ * and 8D Orbit panner. Lives in the same app module so both LoudnessProcessor DSP
+ * and SettingsSheet UI read/write it with zero overhead.
+ */
+object PrysmSpatialState {
+    private val _posX = MutableStateFlow(0f)
+    val posX: StateFlow<Float> = _posX.asStateFlow()
+
+    private val _posY = MutableStateFlow(0f)
+    val posY: StateFlow<Float> = _posY.asStateFlow()
+
+    private val _orbitEnabled = MutableStateFlow(false)
+    val orbitEnabled: StateFlow<Boolean> = _orbitEnabled.asStateFlow()
+
+    private val _locked = MutableStateFlow(false)
+    val locked: StateFlow<Boolean> = _locked.asStateFlow()
+
+    fun setPosition(x: Float, y: Float) {
+        if (_locked.value) return
+        _posX.value = x.coerceIn(-1f, 1f)
+        _posY.value = y.coerceIn(-1f, 1f)
+    }
+
+    internal fun updateOrbitPosition(x: Float, y: Float) {
+        _posX.value = x.coerceIn(-1f, 1f)
+        _posY.value = y.coerceIn(-1f, 1f)
+    }
+
+    fun toggleOrbit() {
+        if (_locked.value) return
+        _orbitEnabled.value = !_orbitEnabled.value
+    }
+
+    fun toggleLocked() {
+        _locked.value = !_locked.value
+    }
+
+    fun resetToCenter() {
+        _orbitEnabled.value = false
+        _locked.value = false
+        _posX.value = 0f
+        _posY.value = 0f
+    }
+}
 
 /**
  * Dial loudness normalization + peak limiter + PRYSM real-time PCM Kick-Bass Haptics,
@@ -63,6 +114,7 @@ class LoudnessProcessor {
     private var airLpL = 0f
     private var airLpR = 0f
     private var sideBassLp = 0f
+    private var orbitPhaseRad = 0.0
     private var subCoef = 0f
     private var mudLoCoef = 0f
     private var mudHiCoef = 0f
@@ -144,6 +196,9 @@ class LoudnessProcessor {
         get() = !PrysmHapticEngine.hapticsEnabled.value &&
             !PrysmHapticEngine.instaPunchEnabled.value &&
             !PrysmHapticsBridge.spatialEnabled.value &&
+            !PrysmSpatialState.orbitEnabled.value &&
+            abs(PrysmSpatialState.posX.value) < 0.02f &&
+            abs(PrysmSpatialState.posY.value) < 0.02f &&
             !holdLimiter && !snap && currentGain == 1f && currentTrim == 1f &&
             reduction == 1f && trimTarget >= 1f && targetGain() == 1f
 
@@ -155,6 +210,11 @@ class LoudnessProcessor {
         val hapticsOn = PrysmHapticEngine.hapticsEnabled.value
         val instaPunchOn = PrysmHapticEngine.instaPunchEnabled.value
         val spatialOn = PrysmHapticsBridge.spatialEnabled.value
+        val orbitOn = PrysmSpatialState.orbitEnabled.value && !PrysmSpatialState.locked.value
+        val panActive = spatialOn || orbitOn ||
+            abs(PrysmSpatialState.posX.value) >= 0.02f ||
+            abs(PrysmSpatialState.posY.value) >= 0.02f
+        val orbitStep = if (orbitOn && sampleRate > 0) (2.0 * Math.PI) / (sampleRate.toDouble() * 8.0) else 0.0
 
         val targetGain = targetGain() * if (instaPunchOn) INSTA_MAKEUP_GAIN else 1f
         val targetTrim = trimTarget
@@ -164,7 +224,7 @@ class LoudnessProcessor {
             snap = false
         }
 
-        if (!hapticsOn && !instaPunchOn && !spatialOn && !holdLimiter && targetGain == 1f && targetTrim >= 1f &&
+        if (!hapticsOn && !instaPunchOn && !panActive && !holdLimiter && targetGain == 1f && targetTrim >= 1f &&
             abs(currentGain - 1f) < SETTLED && currentTrim >= 1f - SETTLED && reduction >= PARK_REDUCTION
         ) {
             currentGain = 1f
@@ -205,41 +265,58 @@ class LoudnessProcessor {
                 for (c in 0 until channels) samples[index + c] += bassBoost
             }
 
-            if (spatialOn && channels >= 2) {
-                // -1.5 dB pre-gain headroom prevents clipping / distortion on high volume
+            if (panActive && channels >= 2) {
                 var left = samples[index] * SPATIAL_HEADROOM
                 var right = samples[index + 1] * SPATIAL_HEADROOM
 
-                // Tight sub-bass shelf (~85 Hz)
-                sSubL += (left - sSubL) * subCoef
-                sSubR += (right - sSubR) * subCoef
+                if (orbitOn) {
+                    orbitPhaseRad += orbitStep
+                    if (orbitPhaseRad >= 2.0 * Math.PI) orbitPhaseRad -= 2.0 * Math.PI
+                }
+                val effX = if (orbitOn) (sin(orbitPhaseRad) * 0.80).toFloat() else PrysmSpatialState.posX.value
+                val effY = if (orbitOn) (cos(orbitPhaseRad) * 0.55).toFloat() else PrysmSpatialState.posY.value
 
-                // Gentle anti-mud band dip (~180-360 Hz) so vocals stay crystal clear
-                sMudLoL += (left - sMudLoL) * mudLoCoef
-                sMudLoR += (right - sMudLoR) * mudLoCoef
-                sMudHiL += (left - sMudHiL) * mudHiCoef
-                sMudHiR += (right - sMudHiR) * mudHiCoef
-                val mudL = sMudHiL - sMudLoL
-                val mudR = sMudHiR - sMudLoR
+                if (spatialOn) {
+                    // Tight sub-bass shelf (~85 Hz)
+                    sSubL += (left - sSubL) * subCoef
+                    sSubR += (right - sSubR) * subCoef
 
-                // Silky high-frequency air sheen (~8.5 kHz) for crisp Apple-Music-like separation
-                sAirL += (left - sAirL) * airCoef
-                sAirR += (right - sAirR) * airCoef
-                val airL = left - sAirL
-                val airR = right - sAirR
+                    // Gentle anti-mud band dip (~180-360 Hz) so vocals stay crystal clear
+                    sMudLoL += (left - sMudLoL) * mudLoCoef
+                    sMudLoR += (right - sMudLoR) * mudLoCoef
+                    sMudHiL += (left - sMudHiL) * mudHiCoef
+                    sMudHiR += (right - sMudHiR) * mudHiCoef
+                    val mudL = sMudHiL - sMudLoL
+                    val mudR = sMudHiR - sMudLoR
 
-                left += sSubL * SPATIAL_SUB_GAIN - mudL * SPATIAL_MUD_DIP + airL * SPATIAL_AIR_GAIN
-                right += sSubR * SPATIAL_SUB_GAIN - mudR * SPATIAL_MUD_DIP + airR * SPATIAL_AIR_GAIN
+                    // Silky high-frequency air sheen (~8.5 kHz)
+                    sAirL += (left - sAirL) * airCoef
+                    sAirR += (right - sAirR) * airCoef
+                    val airL = left - sAirL
+                    val airR = right - sAirR
+                    val heightBoost = 1f + (-effY).coerceIn(0f, 1f) * 0.30f
 
-                // Dynamic Mid/Side 3D stereo widener (keeps sub-bass mono-tight in center)
-                val mid = (left + right) * 0.5f
-                val side = (left - right) * 0.5f
-                sSideBass += (side - sSideBass) * sideBassCoef
-                val sideHigh = side - sSideBass
-                val wideSide = sSideBass * 0.65f + sideHigh * SPATIAL_WIDTH
+                    left += sSubL * SPATIAL_SUB_GAIN - mudL * SPATIAL_MUD_DIP + airL * (SPATIAL_AIR_GAIN * heightBoost)
+                    right += sSubR * SPATIAL_SUB_GAIN - mudR * SPATIAL_MUD_DIP + airR * (SPATIAL_AIR_GAIN * heightBoost)
 
-                samples[index] = softKnee(mid + wideSide)
-                samples[index + 1] = softKnee(mid - wideSide)
+                    // Dynamic Mid/Side 3D stereo widener (keeps sub-bass mono-tight in center)
+                    val mid = (left + right) * 0.5f
+                    val side = (left - right) * 0.5f
+                    sSideBass += (side - sSideBass) * sideBassCoef
+                    val sideHigh = side - sSideBass
+                    val wideSide = sSideBass * 0.65f + sideHigh * SPATIAL_WIDTH
+                    left = mid + wideSide
+                    right = mid - wideSide
+                }
+
+                // Real equal-power 3D stereo panning + distance depth attenuation
+                val panAngle = ((effX.coerceIn(-1f, 1f) + 1f) * 0.25 * Math.PI)
+                val panGainL = (cos(panAngle) * 1.41421356).toFloat()
+                val panGainR = (sin(panAngle) * 1.41421356).toFloat()
+                val depthAtten = 1f - abs(effY) * 0.18f
+
+                samples[index] = softKnee(left * panGainL * depthAtten)
+                samples[index + 1] = softKnee(right * panGainR * depthAtten)
             }
 
             if (hapticsOn) {
@@ -304,6 +381,12 @@ class LoudnessProcessor {
         airLpL = sAirL
         airLpR = sAirR
         sideBassLp = sSideBass
+        if (orbitOn) {
+            PrysmSpatialState.updateOrbitPosition(
+                (sin(orbitPhaseRad) * 0.80).toFloat(),
+                (cos(orbitPhaseRad) * 0.55).toFloat(),
+            )
+        }
         blockEnergySum = eSum
         blockFrames = eCount
     }
