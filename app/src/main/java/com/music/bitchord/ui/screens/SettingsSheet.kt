@@ -46,7 +46,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.music.bitchord.playback.PrysmSpatialState
+import com.music.bitchord.ui.player.PrysmHapticsBridge
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ScrollState
 import androidx.compose.material.icons.Icons
@@ -913,6 +921,9 @@ fun SettingsScreen(
                         onCheckedChange = AppSettings::setConvertForLimitedDac,
                     )
                 }
+            }
+            row("PRYSM Audio Lab", "3d", "spatial", "orbit", "8d", "haptics", "bass", "audio lab", "punch", divided = false) {
+                PrysmAudioLabCard()
             }
             val loudnessTitle = stringResource(R.string.loudness_normalization)
             row(loudnessTitle, "loudness", "volume", "normalize", "replaygain", "lufs") {
@@ -5111,3 +5122,442 @@ private fun SettingsColophon(version: String, onShowUpdate: () -> Unit) {
 /** The Bluetooth delay slider: 0 (Auto) to 800 ms, by 20 ms. */
 private const val BLUETOOTH_DELAY_MAX_MS = 800
 private const val BLUETOOTH_DELAY_STEP_MS = 20
+
+
+@Composable
+private fun PrysmAudioLabCard() {
+    val posX by PrysmSpatialState.posX.collectAsStateWithLifecycle()
+    val posY by PrysmSpatialState.posY.collectAsStateWithLifecycle()
+    val orbitOn by PrysmSpatialState.orbitEnabled.collectAsStateWithLifecycle()
+    val locked by PrysmSpatialState.locked.collectAsStateWithLifecycle()
+    val spatialOn by PrysmHapticsBridge.spatialEnabled.collectAsStateWithLifecycle()
+    val deepSynerioOn by PrysmHapticsBridge.instaPunchEnabled.collectAsStateWithLifecycle()
+    val hapticsOn by PrysmHapticsBridge.hapticsEnabled.collectAsStateWithLifecycle()
+    val hapticStrength by PrysmHapticsBridge.hapticStrength.collectAsStateWithLifecycle()
+
+    val accentOrange = Color(0xFFFF6A2B)
+    val xVal = String.format("%.2f", posX)
+    val yVal = String.format("%.2f", -posY)
+    val zVal = String.format("%.2f", kotlin.math.sqrt((1f - (posX * posX + posY * posY).coerceIn(0f, 1f)).toDouble()).toFloat())
+
+    // Precomputed 3D latitude-longitude sphere points (zero per-frame allocations)
+    val spherePoints = remember {
+        val pts = ArrayList<FloatArray>(260)
+        val latSteps = 12
+        val lonSteps = 20
+        for (i in 1 until latSteps) {
+            val phi = (i.toDouble() / latSteps) * Math.PI
+            val y = cos(phi).toFloat()
+            val ringR = sin(phi).toFloat()
+            val count = (lonSteps * ringR).toInt().coerceAtLeast(6)
+            for (j in 0 until count) {
+                val theta = (j.toDouble() / count) * (2.0 * Math.PI)
+                pts.add(floatArrayOf(ringR * cos(theta).toFloat(), y, ringR * sin(theta).toFloat()))
+            }
+        }
+        pts.add(floatArrayOf(0f, 1f, 0f))
+        pts.add(floatArrayOf(0f, -1f, 0f))
+        pts
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF0A0A0C), RoundedCornerShape(26.dp))
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // Header row: "3D Audio Controller" + quick Reset pill
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = "3D Audio Controller",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                )
+                Text(
+                    text = "PRYSM Audio Lab · Drag sound in space",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.50f),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .background(Color(0xFF1A1A1E), CircleShape)
+                    .clickable { PrysmSpatialState.resetToCenter() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Reset",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.90f),
+                )
+            }
+        }
+
+        // Interactive 3D Dotted Sphere (Nebula-style)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(260.dp)
+                .background(Color(0xFF050507), RoundedCornerShape(22.dp))
+                .pointerInput(locked) {
+                    if (locked) return@pointerInput
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        val radius = (minOf(size.width, size.height) * 0.36f).coerceAtLeast(1f)
+                        val cx = size.width * 0.5f
+                        val cy = size.height * 0.5f
+                        val dx = (change.position.x - cx) / radius
+                        val dy = (change.position.y - cy) / radius
+                        val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+                        if (dist > 1f) {
+                            PrysmSpatialState.setPosition(dx / dist, dy / dist)
+                        } else {
+                            PrysmSpatialState.setPosition(dx, dy)
+                        }
+                    }
+                },
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val radius = minOf(size.width, size.height) * 0.36f
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.5f
+
+                // Outer faint orbit ring
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.14f),
+                    radius = radius * 1.14f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+
+                // Cardinal directional ticks (Top / Bottom / Left / Right)
+                val tickOuter = radius * 1.18f
+                val tickInner = radius * 1.09f
+                drawLine(Color.White.copy(alpha = 0.45f), Offset(cx, cy - tickOuter), Offset(cx, cy - tickInner), 1.5.dp.toPx())
+                drawLine(Color.White.copy(alpha = 0.45f), Offset(cx, cy + tickInner), Offset(cx, cy + tickOuter), 1.5.dp.toPx())
+                drawLine(Color.White.copy(alpha = 0.45f), Offset(cx - tickOuter, cy), Offset(cx - tickInner, cy), 1.5.dp.toPx())
+                drawLine(Color.White.copy(alpha = 0.45f), Offset(cx + tickInner, cy), Offset(cx + tickOuter, cy), 1.5.dp.toPx())
+
+                val rotY = posX * 1.15
+                val rotX = -posY * 0.85
+                val cosY = cos(rotY).toFloat()
+                val sinY = sin(rotY).toFloat()
+                val cosX = cos(rotX).toFloat()
+                val sinX = sin(rotX).toFloat()
+
+                for (p in spherePoints) {
+                    val x0 = p[0]
+                    val y0 = p[1]
+                    val z0 = p[2]
+
+                    val x1 = x0 * cosY + z0 * sinY
+                    val z1 = -x0 * sinY + z0 * cosY
+                    val y2 = y0 * cosX - z1 * sinX
+                    val z2 = y0 * sinX + z1 * cosX
+
+                    val depthNorm = ((z2 + 1f) * 0.5f).coerceIn(0f, 1f)
+                    val dotRadius = (0.9f + depthNorm * 2.1f).dp.toPx()
+                    val dotAlpha = 0.10f + depthNorm * 0.82f
+
+                    drawCircle(
+                        color = Color.White.copy(alpha = dotAlpha),
+                        radius = dotRadius,
+                        center = Offset(cx + x1 * radius, cy + y2 * radius),
+                    )
+                }
+
+                // Active draggable orange sound source orb
+                val px = cx + posX * radius
+                val py = cy + posY * radius
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(accentOrange.copy(alpha = 0.65f), Color.Transparent),
+                        center = Offset(px, py),
+                        radius = 22.dp.toPx(),
+                    ),
+                    radius = 22.dp.toPx(),
+                    center = Offset(px, py),
+                )
+                drawCircle(
+                    color = accentOrange,
+                    radius = 7.dp.toPx(),
+                    center = Offset(px, py),
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 2.6.dp.toPx(),
+                    center = Offset(px, py),
+                )
+            }
+
+            Text("Top", color = Color.White.copy(alpha = 0.45f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
+            Text("Bottom", color = Color.White.copy(alpha = 0.45f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
+            Text("Left", color = Color.White.copy(alpha = 0.45f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp))
+            Text("Right", color = Color.White.copy(alpha = 0.45f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp))
+        }
+
+        // Side-by-side Orbit & Lock controls (pure Orange + Black)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .background(Color(0xFF141417), RoundedCornerShape(14.dp))
+                    .clickable { PrysmSpatialState.toggleOrbit() }
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Auto Rotate", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                PrysmOrangeSwitch(checked = orbitOn, accent = accentOrange, onToggle = { PrysmSpatialState.toggleOrbit() })
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .background(Color(0xFF141417), RoundedCornerShape(14.dp))
+                    .clickable { PrysmSpatialState.toggleLocked() }
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Lock Position", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                PrysmOrangeSwitch(checked = locked, accent = accentOrange, onToggle = { PrysmSpatialState.toggleLocked() })
+            }
+        }
+
+        // Live Listener Head Silhouette Card with X / Y / Z + Live Orange Sound Orb
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(145.dp)
+                .background(Color(0xFF050507), RoundedCornerShape(20.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            // Left X / Y / Z telemetry column
+            Column(
+                modifier = Modifier.align(Alignment.CenterStart),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column {
+                    Text("X", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.45f))
+                    Text(xVal, style = MaterialTheme.typography.labelMedium, color = Color.White)
+                }
+                Column {
+                    Text("Y", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.45f))
+                    Text(yVal, style = MaterialTheme.typography.labelMedium, color = Color.White)
+                }
+                Column {
+                    Text("Z", style = MaterialTheme.typography.labelSmall, color = accentOrange.copy(alpha = 0.85f))
+                    Text(zVal, style = MaterialTheme.typography.labelMedium, color = accentOrange)
+                }
+            }
+
+            // Center glowing translucent head/bust + headphones silhouette with live sound dot
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 42.dp),
+            ) {
+                val cx = size.width * 0.5f
+                val bottom = size.height
+
+                // Shoulders / bust silhouette
+                drawOval(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.05f)),
+                        startY = bottom * 0.62f,
+                        endY = bottom * 1.15f,
+                    ),
+                    topLeft = Offset(cx - 56.dp.toPx(), bottom * 0.64f),
+                    size = androidx.compose.ui.geometry.Size(112.dp.toPx(), 78.dp.toPx()),
+                )
+                // Neck
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.14f)),
+                    ),
+                    topLeft = Offset(cx - 11.dp.toPx(), bottom * 0.52f),
+                    size = androidx.compose.ui.geometry.Size(22.dp.toPx(), 26.dp.toPx()),
+                )
+                // Head
+                drawOval(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f)),
+                        center = Offset(cx, bottom * 0.30f),
+                        radius = 34.dp.toPx(),
+                    ),
+                    topLeft = Offset(cx - 21.dp.toPx(), bottom * 0.11f),
+                    size = androidx.compose.ui.geometry.Size(42.dp.toPx(), 54.dp.toPx()),
+                )
+                // Headphone earcups (L / R)
+                drawRoundRect(
+                    color = accentOrange.copy(alpha = 0.55f),
+                    topLeft = Offset(cx - 26.dp.toPx(), bottom * 0.25f),
+                    size = androidx.compose.ui.geometry.Size(6.dp.toPx(), 18.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                )
+                drawRoundRect(
+                    color = accentOrange.copy(alpha = 0.55f),
+                    topLeft = Offset(cx + 20.dp.toPx(), bottom * 0.25f),
+                    size = androidx.compose.ui.geometry.Size(6.dp.toPx(), 18.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                )
+
+                // Live glowing sound orb orbiting/moving around the listener's head
+                val orbX = cx + posX * 52.dp.toPx()
+                val orbY = bottom * 0.32f + posY * 26.dp.toPx()
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(accentOrange.copy(alpha = 0.72f), Color.Transparent),
+                        center = Offset(orbX, orbY),
+                        radius = 18.dp.toPx(),
+                    ),
+                    radius = 18.dp.toPx(),
+                    center = Offset(orbX, orbY),
+                )
+                drawCircle(
+                    color = accentOrange,
+                    radius = 5.5.dp.toPx(),
+                    center = Offset(orbX, orbY),
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 2.dp.toPx(),
+                    center = Offset(orbX, orbY),
+                )
+            }
+
+            // Right DSP info badge
+            Column(
+                modifier = Modifier.align(Alignment.BottomEnd),
+                horizontalAlignment = Alignment.End,
+            ) {
+                Text("DSP", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.45f))
+                Text("32-bit", style = MaterialTheme.typography.labelSmall, color = accentOrange)
+                Text("Float", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.65f))
+            }
+        }
+
+        // Real PRYSM Audio Lab toggles (Orange + Black only, zero green!)
+        PrysmLabToggleRow(
+            title = "PRYSM Spatial HD",
+            subtitle = "3D stereo widener, sub-bass & zero-distortion limiter",
+            checked = spatialOn,
+            accent = accentOrange,
+            onToggle = { PrysmHapticsBridge.toggleSpatial() },
+        )
+        PrysmLabToggleRow(
+            title = "Deep Synerio",
+            subtitle = "Warm deep bass lift & punch",
+            checked = deepSynerioOn,
+            accent = accentOrange,
+            onToggle = { PrysmHapticsBridge.toggleInstaPunch() },
+        )
+        PrysmLabToggleRow(
+            title = "Music Haptics",
+            subtitle = "Bass-synced tactile beats on your phone",
+            checked = hapticsOn,
+            accent = accentOrange,
+            onToggle = { PrysmHapticsBridge.toggleHaptics() },
+        )
+
+        // Haptic Strength preset pills (Orange + Black)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            listOf("Low" to 0.65f, "High" to 1.0f, "Strong" to 1.25f).forEach { (label, value) ->
+                val selected = abs(hapticStrength - value) < 0.12f
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .background(
+                            if (selected) accentOrange else Color(0xFF1A1A1E),
+                            RoundedCornerShape(12.dp),
+                        )
+                        .clickable {
+                            PrysmHapticsBridge.setHapticStrength(value)
+                            PrysmHapticsBridge.onToggleHapticsHook?.invoke(true)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrysmOrangeSwitch(
+    checked: Boolean,
+    accent: Color,
+    onToggle: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(width = 42.dp, height = 24.dp)
+            .background(if (checked) accent else Color(0xFF26262B), CircleShape)
+            .clickable { onToggle() }
+            .padding(2.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .background(Color.White, CircleShape),
+        )
+    }
+}
+
+@Composable
+private fun PrysmLabToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    accent: Color,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle() }
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.55f),
+            )
+        }
+        PrysmOrangeSwitch(
+            checked = checked,
+            accent = accent,
+            onToggle = onToggle,
+        )
+    }
+}
