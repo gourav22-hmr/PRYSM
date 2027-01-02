@@ -1868,37 +1868,44 @@ private fun BitChordApp(
         if (!prysmVibesRequested) return@LaunchedEffect
         PrysmReelsBridge.close()
         val vibesPrefs = context.getSharedPreferences("prysm_vibes_prefs", android.content.Context.MODE_PRIVATE)
-        val queryPool = listOf(
-            "instagram reels trending songs india",
-            "new bollywood hit songs 2026",
-            "trending punjabi songs latest",
-            "viral global pop hits",
-            "latest hindi romantic songs",
-            "youtube music trending india",
-            "indie hindi chill songs",
-            "punjabi driving bass songs",
-            "english viral reels songs",
-            "late night lofi hindi songs",
-            "haryanvi viral trending songs",
-            "fresh pop releases 2026",
-            "retro bollywood viral remix",
-            "workout phonk viral hits",
-            "indian hip hop trending",
-            "aesthetic viral reels audio",
-            "new english chart hits",
-            "mood booster party hits india",
+        // 4-Bucket Vibe Engine: YT Trending + Instagram Reels + Spotify Hot Hits + Resso Moods
+        val ytTrendingQueries = listOf(
+            "youtube music top songs india 2026",
+            "new trending bollywood songs 2026",
+            "trending punjabi songs latest hits",
+            "viral hindi songs india this week",
+        )
+        val instaReelsQueries = listOf(
+            "instagram reels viral trending songs india",
+            "english viral reels audio songs",
+            "trending reel songs bollywood punjabi",
+            "viral aesthetic reels songs 2026",
+        )
+        val spotifyHitsQueries = listOf(
+            "top hits india 2026",
+            "global viral pop hits 2026",
+            "indian hip hop trending bangers",
+            "fresh punjabi pop hit songs",
+        )
+        val ressoMoodQueries = listOf(
+            "late night romantic hindi hits",
+            "night drive punjabi bass songs",
+            "feel good indie hindi vibe songs",
+            "party mood booster hits india",
         )
         val junkKeywords = listOf(
-            "top viral", "viral hit", "nonstop", "non-stop", "jukebox",
-            "mashup", "mega mix", "1 hour", "full album", "playlist",
-            "compilation", "best of", "instrumental music", "audio jukebox",
+            "top viral", "nonstop", "non-stop", "jukebox", "mashup",
+            "mega mix", "1 hour", "full album", "playlist", "compilation",
+            "best of", "instrumental", "audio jukebox", "karaoke", "ringtone",
+            "whatsapp status", "teaser", "trailer", "dialogue", "bgm", "cover version",
         )
-        val lastIdx = vibesPrefs.getInt("last_query_idx", -1)
-        val candidateIndices = queryPool.indices.filter { it != lastIdx }.shuffled()
-        val idxA = candidateIndices.first()
-        val idxB = candidateIndices.getOrElse(1) { (idxA + 1) % queryPool.size }
-        val idxC = candidateIndices.getOrElse(2) { (idxA + 2) % queryPool.size }
-        vibesPrefs.edit().putInt("last_query_idx", idxA).apply()
+        val seedIdx = (vibesPrefs.getInt("last_query_idx", -1) + 1) % 4
+        vibesPrefs.edit().putInt("last_query_idx", seedIdx).apply()
+
+        val qYt = ytTrendingQueries[(seedIdx + (0..3).random()) % ytTrendingQueries.size]
+        val qReels = instaReelsQueries[(seedIdx + (0..3).random()) % instaReelsQueries.size]
+        val qSpotify = spotifyHitsQueries[(seedIdx + (0..3).random()) % spotifyHitsQueries.size]
+        val qResso = ressoMoodQueries[(seedIdx + (0..3).random()) % ressoMoodQueries.size]
 
         com.music.bitchord.ui.components.DialToast.makeText(
             context,
@@ -1916,7 +1923,8 @@ private fun BitChordApp(
                 val lower = song.title.lowercase()
                 if (junkKeywords.any { lower.contains(it) }) return false
                 val dur = song.durationMillis()
-                if (dur > 0L && (dur < 45_000L || dur > 390_000L)) return false
+                // Strict sweet-spot length (1.5 min to 5.5 min) — no filler loops or intros
+                if (dur > 0L && (dur < 90_000L || dur > 330_000L)) return false
                 return song.videoId.isNotBlank()
             }
 
@@ -1925,22 +1933,29 @@ private fun BitChordApp(
                     ?.filterIsInstance<SearchResult.Track>()
                     ?.map { it.song }
                     ?.filter { isCleanTrack(it) }
+                    ?.shuffled()
                     .orEmpty()
             }
 
-            // Spotify-style multi-mood blend: combine 2 distinct rotated queries
-            val rawPool = (fetchClean(queryPool[idxA]) + fetchClean(queryPool[idxB])).distinctBy { it.videoId }
-            var freshTracks = rawPool.filter { it.videoId !in seenSet }
+            // Fetch 3 buckets in parallel feel (YT Trending + Insta Reels + Spotify/Resso rotated)
+            val b1 = fetchClean(qYt).filter { it.videoId !in seenSet }
+            val b2 = fetchClean(qReels).filter { it.videoId !in seenSet }
+            val b3 = fetchClean(if (seedIdx % 2 == 0) qSpotify else qResso).filter { it.videoId !in seenSet }
 
-            // Fallback to a 3rd fresh query if seen filter left too few songs
-            if (freshTracks.size < 6) {
-                val extra = fetchClean(queryPool[idxC]).filter { it.videoId !in seenSet }
-                freshTracks = (freshTracks + extra).distinctBy { it.videoId }
+            // Round-robin interleave so every swipe switches vibe smoothly (like Reels/Resso)
+            val interleaved = mutableListOf<Song>()
+            val seenNow = mutableSetOf<String>()
+            val maxLen = maxOf(b1.size, b2.size, b3.size)
+            for (i in 0 until maxLen) {
+                for (bucket in listOf(b1, b2, b3)) {
+                    val song = bucket.getOrNull(i) ?: continue
+                    if (seenNow.add(song.videoId)) interleaved.add(song)
+                }
             }
 
-            // If user exhausted the entire seen pool, reset oldest half
-            val finalCandidates = if (freshTracks.size >= 4) {
-                freshTracks
+            // Fallback reset oldest half if user exhausted pool
+            val finalCandidates = if (interleaved.size >= 6) {
+                interleaved
             } else {
                 val keepCount = seenOrdered.size / 2
                 val trimmed = seenOrdered.takeLast(keepCount)
@@ -1948,15 +1963,14 @@ private fun BitChordApp(
                 seenOrdered.addAll(trimmed)
                 seenSet.clear()
                 seenSet.addAll(trimmed)
-                rawPool.filter { it.videoId !in seenSet }.ifEmpty { rawPool }
+                (fetchClean(qYt) + fetchClean(qReels) + fetchClean(qSpotify)).distinctBy { it.videoId }
             }
 
-            // Artist diversity spread (max 1 track per artist in first pass)
-            val shuffled = finalCandidates.shuffled()
+            // Artist diversity spread (max 1 song per artist first pass)
             val primaryPick = mutableListOf<Song>()
             val secondaryPick = mutableListOf<Song>()
             val usedArtists = mutableSetOf<String>()
-            for (song in shuffled) {
+            for (song in finalCandidates) {
                 val key = song.artist.lowercase().substringBefore(",").trim()
                 if (key.isNotBlank() && usedArtists.add(key)) {
                     primaryPick.add(song)
@@ -1964,18 +1978,17 @@ private fun BitChordApp(
                     secondaryPick.add(song)
                 }
             }
-            val mixedQueue = (primaryPick + secondaryPick).take(25).map { it.copy(playbackSource = "PRYSM Vibes") }
+            val mixedQueue = (primaryPick + secondaryPick).take(30).map { it.copy(playbackSource = "PRYSM Vibes") }
 
             val activeController = controller
             if (mixedQueue.isNotEmpty() && activeController != null) {
-                // Persist queued IDs so skipped/played tracks never immediately repeat
-                mixedQueue.take(12).forEach { s ->
+                mixedQueue.take(15).forEach { s ->
                     if (s.videoId !in seenSet) {
                         seenOrdered.add(s.videoId)
                         seenSet.add(s.videoId)
                     }
                 }
-                while (seenOrdered.size > 250) {
+                while (seenOrdered.size > 300) {
                     val dropped = seenOrdered.removeAt(0)
                     seenSet.remove(dropped)
                 }
