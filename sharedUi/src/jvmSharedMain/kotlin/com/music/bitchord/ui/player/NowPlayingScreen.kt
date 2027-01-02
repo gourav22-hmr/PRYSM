@@ -2461,15 +2461,22 @@ fun NowPlayingScreen(
             showComments = false
         }
     }
+    val isVibesMode = song.playbackSource == "PRYSM Vibes"
     val toggleQueue: () -> Unit = {
-        val opening = !queueOpen
-        if (opening && lyricsOpen) queueSlide.floatValue = 1f
-        // With the queue rather than after it, for the reason [openLyrics]
-        // gives: left to the effect above, it was a second recomposition of
-        // the whole player on the sleeve's first frame of moving.
-        if (opening) queueControlsOpen = true
-        queueOpen = opening
-        if (opening) closeLyrics()
+        if (isVibesMode) {
+            if (queueOpen) {
+                queueOpen = false
+            } else {
+                haptics.play(Haptic.SkipNext)
+                onNext()
+            }
+        } else {
+            val opening = !queueOpen
+            if (opening && lyricsOpen) queueSlide.floatValue = 1f
+            if (opening) queueControlsOpen = true
+            queueOpen = opening
+            if (opening) closeLyrics()
+        }
     }
     val lyricsLoadingLines = stringArrayResource(Res.array.lyrics_loading_lines)
     val lyricsLoadingText = remember(song.videoId) { lyricsLoadingLines.random() }
@@ -5398,10 +5405,14 @@ fun NowPlayingScreen(
                                         slide = queueSlide,
                                         onHold = { queueDragging = it },
                                         onSettle = { open ->
-                                            if (open != queueOpen) {
-                                                haptics.play(
-                                                    if (open) Haptic.Expand else Haptic.Tap,
-                                                )
+                                            if (isVibesMode) {
+                                                if (open) {
+                                                    haptics.play(Haptic.SkipNext)
+                                                    onNext()
+                                                }
+                                                queueSlide.floatValue = 0f
+                                            } else if (open != queueOpen) {
+                                                haptics.play(if (open) Haptic.Expand else Haptic.Tap)
                                                 if (open) queueControlsOpen = true
                                                 queueOpen = open
                                             }
@@ -5480,7 +5491,13 @@ fun NowPlayingScreen(
                                     slide = queueSlide,
                                     onHold = { queueDragging = it },
                                     onSettle = { open ->
-                                        if (open != queueOpen) {
+                                        if (isVibesMode) {
+                                            if (open) {
+                                                haptics.play(Haptic.SkipNext)
+                                                onNext()
+                                            }
+                                            queueSlide.floatValue = 0f
+                                        } else if (open != queueOpen) {
                                             haptics.play(if (open) Haptic.Expand else Haptic.Tap)
                                             if (open) queueControlsOpen = true
                                             queueOpen = open
@@ -5502,7 +5519,13 @@ fun NowPlayingScreen(
                                 slide = queueSlide,
                                 onHold = { queueDragging = it },
                                 onSettle = { open ->
-                                    if (open != queueOpen) {
+                                    if (isVibesMode) {
+                                        if (open) {
+                                            haptics.play(Haptic.SkipNext)
+                                            onNext()
+                                        }
+                                        queueSlide.floatValue = 0f
+                                    } else if (open != queueOpen) {
                                         haptics.play(if (open) Haptic.Expand else Haptic.Tap)
                                         if (open) queueControlsOpen = true
                                         queueOpen = open
