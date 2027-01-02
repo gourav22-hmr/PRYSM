@@ -1,29 +1,27 @@
 name: Release
 
-# Pushing a tag like v1.0.0 builds the APK and publishes it as a GitHub release,
-# which is what the in-app update check and ObtainX both read. So does a push
-# to main that changes RELEASE_NOTES.md: the release is then tagged v<versionName>
-# (from app/build.gradle.kts) at that commit, unless that release already exists.
+# Pushing a tag like v1.0.0 (or v1.0.0-beta.1 for private pre-release testing)
+# builds the R8-optimized PRYSM APKs and publishes them to GitHub Releases.
 on:
   push:
     tags: ['v*', '[0-9]*']
-    branches: [main]
-    paths: ['RELEASE_NOTES.md']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to (re)build and publish, e.g. 1.0.0 or v1.0.0'
+        description: 'Tag to build and publish, e.g. v1.0.0-beta.1 or v1.0.0'
         required: true
+      prerelease:
+        description: 'Mark as pre-release (for testing before public launch)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
 
 jobs:
   release:
-    name: Build and publish APK
+    name: Build and publish PRYSM APK
     runs-on: ubuntu-latest
-    outputs:
-      site_tag: ${{ steps.publish.outputs.site_tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,56 +29,53 @@ jobs:
 
       - name: Work out the tag
         env:
-          GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_PRE: ${{ github.event.inputs.prerelease }}
         run: |
           if [ -n "$INPUT_TAG" ]; then
             TAG="$INPUT_TAG"
-          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            TAG="${GITHUB_REF_NAME}"
           else
-            VERSION=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts | head -n1)
-            TAG="v${VERSION}"
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              echo "Release $TAG already exists; nothing to do."
-              echo "SKIP=1" >> "$GITHUB_ENV"
-            fi
+            TAG="${GITHUB_REF_NAME}"
           fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
+          if [ "$INPUT_PRE" = "true" ] || [[ "$TAG" == *-* ]]; then
+            echo "IS_PRE=1" >> "$GITHUB_ENV"
+          else
+            echo "IS_PRE=0" >> "$GITHUB_ENV"
+          fi
 
       - name: Set up JDK 17
-        if: env.SKIP != '1'
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - if: env.SKIP != '1'
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
 
-      - if: env.SKIP != '1'
-        run: chmod +x gradlew
+      - run: chmod +x gradlew
 
-      # Same shared key as the test builds, so a release installs over them.
-      - name: Use the shared signing key
-        if: env.SKIP != '1'
+      # Uses DEBUG_KEYSTORE_BASE64 if set; otherwise generates a clean local
+      # signing keystore so builds never fail on forks during testing.
+      - name: Prepare signing key
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
+          mkdir -p ~/.android
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            mkdir -p ~/.android
-            echo "$DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$RUNNER_TEMP/shared-debug.keystore"
-            cp "$RUNNER_TEMP/shared-debug.keystore" ~/.android/debug.keystore
-            echo "SHARED_KEYSTORE=$RUNNER_TEMP/shared-debug.keystore" >> "$GITHUB_ENV"
+            echo "$DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$RUNNER_TEMP/prysm-signing.keystore"
+            cp "$RUNNER_TEMP/prysm-signing.keystore" ~/.android/debug.keystore
           else
-            echo "::error::DEBUG_KEYSTORE_BASE64 is not set; a release signed with a throwaway key could not be updated in place."
-            exit 1
+            echo "::warning::DEBUG_KEYSTORE_BASE64 is not set; generating a temporary signing key (add a permanent keystore before public launch so updates install in place)."
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/prysm-signing.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=PRYSM,O=gourav22-hmr,C=IN"
+            cp "$RUNNER_TEMP/prysm-signing.keystore" ~/.android/debug.keystore
           fi
+          echo "SHARED_KEYSTORE=$RUNNER_TEMP/prysm-signing.keystore" >> "$GITHUB_ENV"
 
-      - name: Build
-        if: env.SKIP != '1'
-        # Last.fm's API account for this build; app/build.gradle.kts reads these
-        # from the environment. Unset, the login sheet asks for the user's own.
+      - name: Build R8-optimized APKs
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
@@ -91,84 +86,48 @@ jobs:
             -Pandroid.injected.signing.key.alias=androiddebugkey \
             -Pandroid.injected.signing.key.password=android
 
-      - name: Publish release
-        id: publish
-        if: env.SKIP != '1'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Package PRYSM APKs
         run: |
-          # Four APKs: one for each ABI and a universal one. 64-bit phones take
-          # arm64-v8a. Phones with a 32-bit system (many Android Go phones) can
-          # only install armeabi-v7a. x86_64 is for emulators and x86 devices.
-          # The universal APK holds every ABI and installs on all of them.
-          # arm64-v8a goes up first and sorts first: the update check of 1.7.1
-          # and older takes the first APK of a release, and those are all
-          # arm64 installs.
           OUT=app/build/outputs/apk/dev/benchmark
-          ASSETS=()
+          mkdir -p dist-apks
           for ABI in arm64-v8a armeabi-v7a x86_64 universal; do
             APK=$(ls "$OUT"/*"$ABI"*.apk 2>/dev/null | head -n1)
             if [ -z "$APK" ]; then
               echo "::error::No $ABI APK in $OUT"
               exit 1
             fi
-            cp "$APK" "Dial-${TAG}-${ABI}.apk"
-            ASSETS+=("Dial-${TAG}-${ABI}.apk")
-          done
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --target "$GITHUB_SHA" \
-              --title "Dial ${TAG#v}" \
-              --notes-file RELEASE_NOTES.md
-          fi
-          for ASSET in "${ASSETS[@]}"; do
-            gh release upload "$TAG" "$ASSET" --clobber
+            cp "$APK" "dist-apks/PRYSM-${TAG}-${ABI}.apk"
           done
 
-          # Only the 2.0.5 launch publishes this redesign. Skip previews and later rebuilds.
-          if [[ "$TAG" == v2.0.5 || "$TAG" == 2.0.5 ]]; then
-            echo "site_tag=$TAG" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Upload test artifact (arm64-v8a)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PRYSM-${{ env.TAG }}-arm64-v8a
+          path: dist-apks/PRYSM-${{ env.TAG }}-arm64-v8a.apk
 
-  website:
-    name: Publish the Dial 2.0.5 website
-    needs: release
-    if: needs.release.outputs.site_tag != '' && github.repository == 'shteeeb/Dial'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pages: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: refs/tags/${{ needs.release.outputs.site_tag }}
-          sparse-checkout: website
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: gh-pages
-          path: public
-      - name: Update the Pages branch and request a build
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.site_tag }}
         run: |
-          set -euo pipefail
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          if [[ "$latest" != "$TAG" ]]; then
-            echo "Skipping website because $TAG is not the latest stable release."
-            exit 0
+          PRE_FLAG=""
+          if [ "$IS_PRE" = "1" ]; then
+            PRE_FLAG="--prerelease"
           fi
-          cp -R website/. public/
-          cd public
-          # The updater accepts release tags with or without the v prefix.
-          sed -i "s/v2\.0\.5/$TAG/g" index.html dial.js
-          git add .nojekyll index.html style.css dial.js landing
-          if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' \
-                -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-                commit -m "Publish Dial $TAG launch page"
-            git push origin HEAD:gh-pages
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            if [ -f RELEASE_NOTES.md ]; then
+              gh release create "$TAG" \
+                --target "$GITHUB_SHA" \
+                --title "PRYSM ${TAG#v}" \
+                --notes-file RELEASE_NOTES.md \
+                $PRE_FLAG
+            else
+              gh release create "$TAG" \
+                --target "$GITHUB_SHA" \
+                --title "PRYSM ${TAG#v}" \
+                --notes "PRYSM R8-optimized release build." \
+                $PRE_FLAG
+            fi
           fi
-          # A push with GITHUB_TOKEN does not start a branch-based Pages build.
-          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          for ASSET in dist-apks/*.apk; do
+            gh release upload "$TAG" "$ASSET" --clobber
+          done
